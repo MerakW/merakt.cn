@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { cosConfigured, uploadPhotoToCOS } from '@/lib/cos-upload'
+import { isBeta } from '@/lib/site-env'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   if (request.headers.get('origin') !== new URL(payload.config.serverURL).origin) {
     return json({ error: '请从本站管理页面上传。' }, 403)
   }
-  if (!cosConfigured()) return json({ error: '图片上传服务尚未配置。' }, 503)
+  if (!isBeta && !cosConfigured()) return json({ error: '图片上传服务尚未配置。' }, 503)
   const contentType = request.headers.get('content-type') || ''
   if (!contentType.startsWith('multipart/form-data;')) return json({ error: '请选择图片并填写文案。' }, 415)
   const reader = request.body?.getReader()
@@ -70,11 +71,14 @@ export async function POST(request: Request) {
     exposure = prepared.exposure
   } catch { return json({ error: '图片无法处理，或超过 1.2 亿像素。请换一张图片。' }, 400) }
   const key = `fursuitfriday/upload-${id}.webp`
-  try { await uploadPhotoToCOS(key, image) }
-  catch (error) { return json({ error: error instanceof Error ? error.message : '图片上传失败，未发布相册。' }, 502) }
+  // Beta keeps new uploads on its own disk; it never writes to the production bucket.
+  if (!isBeta) {
+    try { await uploadPhotoToCOS(key, image) }
+    catch (error) { return json({ error: error instanceof Error ? error.message : '图片上传失败，未发布相册。' }, 502) }
+  }
   const title = caption.split('\n')[0].slice(0, 100)
   const credit = caption.match(/(?:📷|摄影)\s*[：:]\s*([^\n]+)/)?.[1]?.trim()
-  const legacyPath = '/images/' + key
+  const legacyPath = isBeta ? undefined : '/images/' + key
   let transactionID: string | number | null
   try { transactionID = await payload.db.beginTransaction() }
   catch { return json({ error: '图片已上传，但后台暂时无法保存。请重试。' }, 503) }
@@ -83,7 +87,7 @@ export async function POST(request: Request) {
   try {
     const media = await payload.create({ collection: 'media', user, overrideAccess: false, req,
       file: { data: image, name: `upload-${id}.webp`, mimetype: 'image/webp', size: image.length },
-      data: { exposure, alt: title, altEn: captionEn.split('\n')[0].slice(0,100) || undefined, credit, visibility: 'public', legacyPath } })
+      data: { exposure, alt: title, altEn: captionEn.split('\n')[0].slice(0,100) || undefined, credit, visibility: 'public', ...(legacyPath ? { legacyPath } : {}) } })
     await payload.create({ collection: 'albums', user, overrideAccess: false, req,
       data: { title, slug, date, description: caption, titleEn: captionEn.split('\n')[0].slice(0,100) || undefined, descriptionEn: captionEn || undefined, photographer: credit, ...(photographers.length ? { photographers } : {}), cover: media.id,
         photos: [{ image: media.id, caption, captionEn: captionEn || undefined, ...(photographers.length ? { photographers } : { credit }) }], _status: 'published' } })

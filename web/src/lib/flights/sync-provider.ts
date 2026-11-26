@@ -5,6 +5,7 @@ import { validDate } from './time'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { resolve } from 'node:path'
+import { isBeta } from '@/lib/site-env'
 
 const runPython = promisify(execFile)
 
@@ -90,6 +91,7 @@ export function parseFR24(payload: unknown, request: SyncRequest, now = new Date
 }
 
 export async function lookupFlight(request: SyncRequest): Promise<FlightFacts> {
+  if (isBeta) throw new FlightSyncError('beta-disabled', 'Beta 环境不查询外部航班数据。', false)
   const provider = process.env.FLIGHT_DATA_PROVIDER || 'fr24'
   if (provider === 'flightaware') return (await import('./flightaware-provider')).lookupFlightAware(request)
   if (provider !== 'fr24') throw new FlightSyncError('provider-config', '数据源配置无效。', false)
@@ -126,6 +128,7 @@ async function lookupFR24(request: SyncRequest): Promise<FlightFacts> {
 }
 
 export async function pushCalibration(flightNumber: string, recordId: string): Promise<void> {
+  if (isBeta) throw new FlightSyncError('beta-disabled', 'Beta 环境不发送推送。', false)
   const key = process.env.BARK_KEY
   if (!key) throw new FlightSyncError('bark-not-configured', 'Bark Key 尚未配置。')
   const server = new URL(process.env.BARK_SERVER_URL || 'https://api.day.app/')

@@ -119,9 +119,11 @@ export interface Config {
   fallbackLocale: null;
   globals: {
     'site-settings': SiteSetting;
+    'feature-flags': FeatureFlag;
   };
   globalsSelect: {
     'site-settings': SiteSettingsSelect<false> | SiteSettingsSelect<true>;
+    'feature-flags': FeatureFlagsSelect<false> | FeatureFlagsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -1326,6 +1328,30 @@ export interface SiteSetting {
   createdAt?: string | null;
 }
 /**
+ * Read on the server; a missing key is treated as off.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "feature-flags".
+ */
+export interface FeatureFlag {
+  id: number;
+  flags?:
+    | {
+        /**
+         * Referenced in code, for example new-gallery.
+         */
+        key: string;
+        label?: string | null;
+        note?: string | null;
+        production?: boolean | null;
+        beta?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "site-settings_select".
  */
@@ -1341,6 +1367,25 @@ export interface SiteSettingsSelect<T extends boolean = true> {
   pinnedPosts?: T;
   showAstronix?: T;
   showAirways?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "feature-flags_select".
+ */
+export interface FeatureFlagsSelect<T extends boolean = true> {
+  flags?:
+    | T
+    | {
+        key?: T;
+        label?: T;
+        note?: T;
+        production?: T;
+        beta?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

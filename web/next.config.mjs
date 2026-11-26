@@ -19,6 +19,11 @@ export default withPayload({
   },
   outputFileTracingIncludes: { '/*': ['./src/lib/flights/fr24_fetch.py', './src/lib/flights/variflight_fetch.py'] },
   poweredByHeader: false,
+  // Beta builds opt out of indexing at the framework layer; Nginx adds the same header at the edge.
+  async headers() {
+    if (process.env.SITE_ENV !== 'beta') return []
+    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] }]
+  },
   turbopack: { root: dirname(fileURLToPath(import.meta.url)) },
   // Build in CI/local; the 2 GB production host only runs the resulting image.
   experimental: { cpus: 2 },

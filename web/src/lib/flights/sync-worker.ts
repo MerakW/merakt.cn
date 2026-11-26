@@ -8,6 +8,7 @@ import { signingMessage } from './worker-protocol'
 import { FlightSyncError, normalizeSyncRequest, type FlightFacts, type SyncRequest } from './sync-provider'
 import { validateActualTimes } from './time'
 import { claimProviderQuery, acceptProviderQuery } from './provider-queries'
+import { isBeta } from '@/lib/site-env'
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 const invalid = () => new FlightSyncError('invalid-result', '家庭端结果不符合航段数据规范。', false)
@@ -90,7 +91,7 @@ export async function acceptWorkerResult(payload: Payload, body: Record<string, 
 }
 
 export async function workerEndpoint(req: PayloadRequest): Promise<Response> {
-  if (process.env.FLIGHT_SYNC_ENABLED !== '1' || process.env.FLIGHT_SYNC_MODE !== 'remote' || !process.env.FLIGHT_WORKER_PUBLIC_KEY_FILE) return json({ error: '家庭执行模式尚未配置。' }, 503)
+  if (isBeta || process.env.FLIGHT_SYNC_ENABLED !== '1' || process.env.FLIGHT_SYNC_MODE !== 'remote' || !process.env.FLIGHT_WORKER_PUBLIC_KEY_FILE) return json({ error: '家庭执行模式尚未配置。' }, 503)
   try {
     const timestamp = req.headers.get('x-flight-timestamp') || '', nonce = req.headers.get('x-flight-nonce') || '', signature = req.headers.get('x-flight-signature') || ''
     const now = new Date()

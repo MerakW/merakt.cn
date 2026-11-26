@@ -7,6 +7,7 @@ import { Readable, type Readable as NodeReadable } from 'node:stream'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { nextHealth, safeHttpURL, type Health, type ProbeResult } from './pit-lane'
 import { BAKED_PREFIX, bakeLogo } from './pit-logo'
+import { isBeta } from '@/lib/site-env'
 
 /**
  * Pit Lane monitor: every 15 minutes probe approved friends' homepages (health / red flag),
@@ -312,7 +313,7 @@ type MonitorState = { running: boolean; timer: NodeJS.Timeout }
 const monitorHost = globalThis as typeof globalThis & { merakPitLaneMonitor?: MonitorState }
 
 export function startPitLaneMonitor(payload: Payload) {
-  if (process.env.PIT_LANE_MONITOR !== '1' || process.env.NEXT_PHASE === 'phase-production-build' || monitorHost.merakPitLaneMonitor) return
+  if (isBeta || process.env.PIT_LANE_MONITOR !== '1' || process.env.NEXT_PHASE === 'phase-production-build' || monitorHost.merakPitLaneMonitor) return
   const state: MonitorState = { running: false, timer: setInterval(tick, 60000) }
   monitorHost.merakPitLaneMonitor = state
   state.timer.unref()

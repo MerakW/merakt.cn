@@ -1,8 +1,16 @@
 import 'server-only'
 import { createHash, createHmac } from 'node:crypto'
+import { isBeta } from './site-env'
 
+/** Beta never holds COS write credentials, even if production values leak into its environment. */
 export function cosConfigured() {
+  if (isBeta) return false
   return ['COS_BUCKET', 'COS_REGION', 'COS_SECRET_ID', 'COS_SECRET_KEY'].every(key => Boolean(process.env[key]?.trim()))
+}
+
+/** Beta stores new photos in its own MEDIA_DIR; production keeps using COS. */
+export function photoPublishAvailable() {
+  return isBeta || cosConfigured()
 }
 
 // COS REST signature: https://cloud.tencent.com/document/product/436/7778

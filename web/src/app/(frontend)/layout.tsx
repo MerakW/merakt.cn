@@ -18,6 +18,8 @@ import ArrowIcon from '@/components/ArrowIcon'
 import { imageURL } from '@/lib/assets'
 import ThemeControl from '@/components/ThemeControl'
 import SiteNav from '@/components/SiteNav'
+import BetaBanner from '@/components/BetaBanner'
+import { isBeta, siteOrigin } from '@/lib/site-env'
 import type { Metadata } from 'next'
 import './site.css'
 import './flights.css'
@@ -35,6 +37,7 @@ import './cockpit.css'
 import './fursuit-friday.css'
 import './pit-lane.css'
 import './site-nav-mobile.css'
+import './beta.css'
 
 const barlow = localFont({ src: [
   { path: '../../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2', weight: '500' },
@@ -48,7 +51,7 @@ const formula1FontFaces = [['Regular',400],['Bold',700],['Black',900]].map(([var
 
 export const dynamic = 'force-dynamic'
 
-const siteMetadata: Metadata = { title: { default: "@i18n:site.title@", template: '%s · Merak' }, description: "@i18n:site.description@", metadataBase: new URL('https://merakt.cn'), openGraph: { title: 'MERAK · DIGITAL PADDOCK', description: "@i18n:ui.flightsFursuitFridayAndEverydayStoriesHangzhou30@", url: 'https://merakt.cn', siteName: 'Merak', locale: 'zh_CN', type: 'website', images: [{url: imageURL('/social/paddock-og.png'), width:1200, height:630, alt:"@i18n:ui.merakDigitalPaddockPass@"}] }, twitter: {card:'summary_large_image', images:[imageURL('/social/paddock-og.png')]}, icons: { icon: { url: imageURL('/images/card/merak-mark.svg'), type: 'image/svg+xml' } } }
+const siteMetadata: Metadata = { title: { default: "@i18n:site.title@", template: '%s · Merak' }, description: "@i18n:site.description@", metadataBase: new URL(siteOrigin()), robots: isBeta ? { index: false, follow: false, nocache: true } : undefined, openGraph: { title: 'MERAK · DIGITAL PADDOCK', description: "@i18n:ui.flightsFursuitFridayAndEverydayStoriesHangzhou30@", url: siteOrigin(), siteName: 'Merak', locale: 'zh_CN', type: 'website', images: [{url: imageURL('/social/paddock-og.png'), width:1200, height:630, alt:"@i18n:ui.merakDigitalPaddockPass@"}] }, twitter: {card:'summary_large_image', images:[imageURL('/social/paddock-og.png')]}, icons: { icon: { url: imageURL('/images/card/merak-mark.svg'), type: 'image/svg+xml' } } }
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslator()
@@ -63,7 +66,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const flightData = await getFlightPageData()
   const latestFlight = flightData.flights.filter(f=>isFlightPublic(f)&&f.state==='completed').sort((a,b)=>b.date.localeCompare(a.date))[0]
   const commit = process.env.NEXT_PUBLIC_COMMIT_SHA || ''
-  return <html className={`${barlow.variable} ${plex.variable}`} lang={locale} suppressHydrationWarning><head><style>{arrivalBootCSS}</style><script dangerouslySetInnerHTML={{__html:arrivalBootScript}}/><link rel="preload" href={imageURL('/fonts/Formula1-Black.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><link rel="preload" href={imageURL('/fonts/Formula1-Regular.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><style>{formula1FontFaces}</style><script dangerouslySetInnerHTML={{__html:`try{var t=sessionStorage.getItem('merak-visit-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.telemetry=String(sessionStorage.getItem('merak-telemetry')==='true');sessionStorage.removeItem('merak-cockpit');if(sessionStorage.getItem('merak-flight-deck')==='1'){document.documentElement.dataset.cockpit='flight';document.documentElement.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}`}} /></head><body><SiteArrival /><LocaleProvider locale={locale}><Localized>
+  return <html className={`${barlow.variable} ${plex.variable}`} lang={locale} suppressHydrationWarning><head><style>{arrivalBootCSS}</style><script dangerouslySetInnerHTML={{__html:arrivalBootScript}}/><link rel="preload" href={imageURL('/fonts/Formula1-Black.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><link rel="preload" href={imageURL('/fonts/Formula1-Regular.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><style>{formula1FontFaces}</style><script dangerouslySetInnerHTML={{__html:`try{var t=sessionStorage.getItem('merak-visit-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.telemetry=String(sessionStorage.getItem('merak-telemetry')==='true');sessionStorage.removeItem('merak-cockpit');if(sessionStorage.getItem('merak-flight-deck')==='1'){document.documentElement.dataset.cockpit='flight';document.documentElement.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}`}} /></head><body><BetaBanner /><SiteArrival /><LocaleProvider locale={locale}><Localized>
     <a className="skip-link" href="#main">{"@i18n:site.skipToContent@"}</a>
     <header className="site-nav"><a className="brand" href="/" aria-label="@i18n:site.homeLabel@"><span className="brand-wings" aria-hidden="true">//</span><span className="brand-word">MERAK</span><span className="brand-caption">DIGITAL<br />PADDOCK</span></a><SiteNav /><div className="nav-tools"><RaceControl mode={settings.trackMode} forza={settings.forzaFerrari} /><ThemeControl /><LanguageControl adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} /></div></header>
     <FlightDeck />

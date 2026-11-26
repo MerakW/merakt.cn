@@ -6,6 +6,7 @@ import type { Flight, FlightSyncJob } from '@/payload-types'
 import { flightIdentity } from './airlines'
 import { validateActualTimes } from './time'
 import { FlightSyncError, syncServices, type FlightFacts, type SyncRequest, type SyncServices } from './sync-provider'
+import { isBeta } from '@/lib/site-env'
 
 const HOUR = 3600000
 const after = (now: Date, delay: number) => new Date(now.getTime() + delay).toISOString()
@@ -197,7 +198,7 @@ type WorkerState = { timer: ReturnType<typeof setInterval>; running: boolean }
 const workerHost = globalThis as typeof globalThis & { merakFlightSyncWorker?: WorkerState }
 
 export function startFlightSyncWorker(payload: Payload) {
-  if (process.env.FLIGHT_SYNC_ENABLED !== '1' || process.env.FLIGHT_SYNC_MODE === 'remote' || process.env.NEXT_PHASE === 'phase-production-build' || workerHost.merakFlightSyncWorker) return
+  if (isBeta || process.env.FLIGHT_SYNC_ENABLED !== '1' || process.env.FLIGHT_SYNC_MODE === 'remote' || process.env.NEXT_PHASE === 'phase-production-build' || workerHost.merakFlightSyncWorker) return
   const state: WorkerState = { running: false, timer: setInterval(tick, 60000) }
   workerHost.merakFlightSyncWorker = state
   state.timer.unref()

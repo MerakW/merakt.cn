@@ -5,6 +5,7 @@ import { FRIEND_TYRES, HEX_PATTERN, safeHttpURL, type FriendTyre } from './pit-l
 import { readJSON, reply, text, trustedOrigin } from './pit-lane-request'
 import { EMAIL_PATTERN, PASSWORD_MAX, PASSWORD_MIN } from './pit-garage-rules'
 import { garageMail, type GarageMail, type GarageMailFriend, type NoticeMail, type PitMailExtra } from './pit-garage-mail'
+import { isBeta } from '@/lib/site-env'
 
 /**
  * Garage: optional self-service accounts for Pit Lane friends. Deliberately separate from Payload auth,
@@ -208,6 +209,7 @@ export { garageMail, type GarageMail, type NoticeMail } from './pit-garage-mail'
 /** Invite and reset mails carry a fresh one-time token; approval mails just link to the garage. */
 export async function sendGarageMail(payload: Payload, friend: GarageFriend, kind: GarageMail, req?: PayloadRequest) {
   if (!friend.accountEmail) return
+  if (isBeta) { payload.logger.info(`PIT GARAGE ${friend.tla}: Beta 环境跳过 ${kind} 邮件。`); return }
   const base = new URL('/pit-lane/garage', payload.config.serverURL).href
   let link = base
   if (kind !== 'approved') {
@@ -223,6 +225,7 @@ export async function sendGarageMail(payload: Payload, friend: GarageFriend, kin
 
 /** Applicant notices go to the contact email: the receipt links straight to the ticket lookup. */
 export async function sendNoticeMail(payload: Payload, to: string, kind: NoticeMail, friend: GarageMailFriend, extra: PitMailExtra = {}) {
+  if (isBeta) { payload.logger.info(`PIT LANE ${friend.tla}: Beta 环境跳过 ${kind} 邮件。`); return }
   const home = new URL('/pit-lane', payload.config.serverURL).href
   const link = kind === 'received' && extra.ticket ? `${home}?ticket=${encodeURIComponent(extra.ticket)}#stewards` : kind === 'rejected' ? `${home}#stewards` : home
   await payload.sendEmail({ to, ...garageMail(kind, friend, link, Date.now(), extra) })

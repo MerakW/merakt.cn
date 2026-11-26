@@ -5,6 +5,7 @@ import type { CollectionConfig, Field, GlobalConfig } from 'payload'
 import { adminOnly, editingAccess, publishedOnly, visiblePublished } from '@/lib/access'
 import { maintenanceExpired } from '@/lib/maintenance-time'
 import { visibilityFields } from './Flights'
+import { isBeta, siteOrigin } from '@/lib/site-env'
 
 const slugField: Field = { name: 'slug', label: "ui.urlSlug", type: 'text', required: true, unique: true, validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) || '使用小写字母、数字和连字符。' }
 const compoundField: Field = { name: 'compound', label: "ui.tyreCompound", type: 'select', options: [{ label: "ui.automaticByTextLength", value: 'auto' }, { label: "ui.sSoftQuickThoughts", value: 'S' }, { label: "ui.mMediumEveryday", value: 'M' }, { label: "ui.hHardLongRead", value: 'H' }, { label: "ui.iIntermediateMood", value: 'I' }], defaultValue: 'auto' }
@@ -12,7 +13,7 @@ const englishField = (name: string, label: string, type: 'text' | 'textarea' | '
 const versions = { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 30 }
 
 export const Users: CollectionConfig = {
-  slug: 'users', labels: { singular: "ui.administrators", plural: "ui.administrators" }, auth: { tokenExpiration: 7200, maxLoginAttempts: 5, lockTime: 600000 },
+  slug: 'users', labels: { singular: "ui.administrators", plural: "ui.administrators" }, auth: { tokenExpiration: 7200, maxLoginAttempts: 5, lockTime: 600000, ...(isBeta ? { cookies: { secure: siteOrigin().startsWith('https:'), sameSite: 'Lax' as const } } : {}) },
   hooks: { beforeDelete: [async ({ id, req }) => {
     await req.payload.delete({ collection: 'passkeys', req, where: { user: { equals: id } } })
     await req.payload.delete({ collection: 'passkey-challenges', req, where: { userID: { equals: id } } })

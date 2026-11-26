@@ -3,12 +3,13 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Endpoint, PayloadRequest } from 'payload'
 import { calibrateSync, initializeSync, pendingCalibrations, processDueSync } from './sync-service'
 import { FlightSyncError, normalizeSyncRequest, syncServices, type SyncServices } from './sync-provider'
+import { isBeta } from '@/lib/site-env'
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 
 function authorize(req: PayloadRequest): Response | undefined {
   const secret = process.env.FLIGHT_SYNC_TOKEN
-  if (!secret || secret.length < 32 || process.env.FLIGHT_SYNC_ENABLED !== '1') return json({ error: '航班同步尚未启用。' }, 503)
+  if (isBeta || !secret || secret.length < 32 || process.env.FLIGHT_SYNC_ENABLED !== '1') return json({ error: '航班同步尚未启用。' }, 503)
   const token = /^Bearer (.+)$/i.exec(req.headers.get('authorization') || '')?.[1] || ''
   const hash = (value: string) => createHash('sha256').update(value).digest()
   if (!timingSafeEqual(hash(token), hash(secret))) return json({ error: '同步凭据无效。' }, 401)

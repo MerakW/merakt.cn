@@ -4,6 +4,7 @@ import type { Payload } from 'payload'
 import { Temporal } from '@js-temporal/polyfill'
 import { FlightSyncError, normalizeSyncRequest, type SyncRequest } from './sync-provider'
 import { validateProviderFlights } from './variflight'
+import { isBeta } from '@/lib/site-env'
 
 export const queryCostFen = 50
 const table = 'flight-provider-queries' as const
@@ -18,7 +19,7 @@ export function queryLimits() {
   return { day: configuredLimit(process.env.VARIFLIGHT_DAILY_QUERY_LIMIT, 4), month: configuredLimit(process.env.VARIFLIGHT_MONTHLY_QUERY_LIMIT, 20) }
 }
 function enabled() {
-  if (process.env.VARIFLIGHT_ENABLED !== '1' || process.env.FLIGHT_SYNC_MODE !== 'remote' || process.env.FLIGHT_SYNC_ENABLED !== '1') fail('provider-disabled', '付费查询尚未启用；请先配置云端额度和家庭端 API Key。')
+  if (isBeta || process.env.VARIFLIGHT_ENABLED !== '1' || process.env.FLIGHT_SYNC_MODE !== 'remote' || process.env.FLIGHT_SYNC_ENABLED !== '1') fail('provider-disabled', '付费查询尚未启用；请先配置云端额度和家庭端 API Key。')
 }
 const periods = (now: Date) => {
   const local = Temporal.Instant.from(now.toISOString()).toZonedDateTimeISO('Asia/Shanghai')
@@ -86,7 +87,7 @@ export async function getProviderQuery(payload: Payload, id: unknown, now = new 
   return querySummary(await payload.findByID({ collection: table, id: Number(id), overrideAccess: true }))
 }
 export async function claimProviderQuery(payload: Payload, now = new Date()) {
-  if (process.env.VARIFLIGHT_ENABLED !== '1') return null
+  if (isBeta || process.env.VARIFLIGHT_ENABLED !== '1') return null
   await expireRunning(payload, now)
   const token = randomUUID(), stamp = now.toISOString()
   const claimed = await db(payload).run(sql`UPDATE flight_provider_queries SET status = 'running', lease_token = ${token}, started_at = ${stamp}, updated_at = ${stamp}

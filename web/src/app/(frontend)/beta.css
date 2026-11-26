@@ -1,0 +1,31 @@
+:root:has(.beta-banner) { --beta-banner-height: calc(42px + env(safe-area-inset-top, 0px)); }
+body:has(.beta-banner) .site-nav { top: var(--beta-banner-height); }
+.beta-banner {
+  position: sticky;
+  top: 0;
+  z-index: 120;
+  display: flex;
+  height: var(--beta-banner-height);
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 18px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
+  background: #b3261e;
+  color: #fff;
+  font: 12px/1.5 var(--mono);
+  letter-spacing: .08em;
+  text-align: center;
+}
+.beta-banner strong {
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  font-weight: 600;
+  letter-spacing: .18em;
+}
+.beta-banner span[lang="en"] { opacity: .78; }
+@media (max-width: 900px) {
+  :root:has(.beta-banner) { --beta-banner-height: calc(64px + env(safe-area-inset-top, 0px)); }
+  .beta-banner { display: grid; grid-template-columns: auto auto; gap: 4px 12px; font-size: 11px; letter-spacing: .04em; }
+  .beta-banner span[lang="en"] { grid-column: 1 / -1; font-size: 10px; }
+}
