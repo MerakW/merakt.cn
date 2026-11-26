@@ -18,6 +18,7 @@ import urllib.request
 
 WEB = Path(__file__).resolve().parent.parent
 CONFIG = WEB / '.env.deploy.json'
+BETA_HOST = 'beta.merakt.cn'
 
 
 def run(*args, **kwargs):
@@ -44,6 +45,14 @@ def load_config(path):
     if url.scheme != 'https' or not url.hostname or url.hostname == 'example.com' or url.username or url.password or url.query or url.fragment or url.path not in ('', '/') or any(c.isspace() for c in config['site_url']):
         raise ValueError('请填写真实 HTTPS site_url，例如 https://你的域名。')
     config['site_url'] = config['site_url'].rstrip('/')
+    environment = config.get('environment', 'production')
+    if environment not in ('production', 'beta'):
+        raise ValueError('environment 只能是 production 或 beta。')
+    if environment == 'beta' and url.hostname != BETA_HOST:
+        raise ValueError(f'Beta 配置的 site_url 必须是 https://{BETA_HOST}。')
+    if environment == 'production' and url.hostname == BETA_HOST:
+        raise ValueError('正式站配置不能使用 Beta 域名；如需发布 Beta，请设置 "environment": "beta"。')
+    config['environment'] = environment
     if not re.fullmatch(r'[A-Za-z0-9_./-]+', config.get('ref', '')) or config['ref'].startswith('-'):
         raise ValueError('请填写要发布的 Git ref，例如 origin/main。')
     if not isinstance(config.get('assets_dir'), str) or not config['assets_dir'].strip():
@@ -62,7 +71,7 @@ def upload(config, *files, remote):
     run('scp', '-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', *files, f"{config['ssh_host']}:{remote}/")
 
 
-def smoke(archive, root):
+def smoke(archive, root, environment='production'):
     app, data = root / 'app', root / 'data'
     app.mkdir(); data.mkdir()
     # Only local build output is extracted here, as the current unprivileged user.
@@ -76,6 +85,7 @@ def smoke(archive, root):
         run('docker', 'run', '-d', '--name', name, '--platform', 'linux/amd64', '--user', f'{os.getuid()}:{os.getgid()}',
             '-p', '127.0.0.1::3000', '--mount', f'type=bind,source={app},target=/app', '--mount', f'type=bind,source={data},target=/data',
             '-w', '/app', '-e', 'MERAK_DATA_DIR=/data', '-e', 'PAYLOAD_SECRET=isolated-release-smoke-only',
+            '-e', 'SITE_ENV=' + environment, '-e', 'FLIGHT_SYNC_ENABLED=0', '-e', 'PIT_LANE_MONITOR=0',
             '-e', 'SERVER_URL=http://127.0.0.1:3000', '-e', 'HOSTNAME=0.0.0.0', '-e', 'PORT=3000',
             'node:22-bookworm-slim', 'node', 'start-production.mjs')
         port = capture('docker', 'port', name, '3000/tcp').rsplit(':', 1)[1]
@@ -104,6 +114,7 @@ def main():
     parser = argparse.ArgumentParser(description='家庭 Ubuntu 一条命令发布；默认操作为 deploy。')
     parser.add_argument('action', nargs='?', default='deploy', choices=['deploy', 'check', 'init', 'rollback', 'preview', 'preview-stop'])
     parser.add_argument('--config', type=Path, default=CONFIG)
+    parser.add_argument('--env', choices=['production', 'beta'], help='init 创建的部署环境')
     parser.add_argument('--ref', help='覆盖配置中的 Git ref')
     parser.add_argument('--restore-data', action='store_true', help='回退时确认恢复部署前数据；之后的写入另存保留')
     parser.add_argument('--assets', help='预览用的已审核公开素材目录')
@@ -117,12 +128,14 @@ def main():
         return
     if args.action == 'init':
         with args.config.open('x') as stream:
-            json.dump({'ssh_host': 'merak-cloud', 'site_url': 'https://example.com', 'ref': 'origin/main', 'assets_dir': '~/merak-assets/public'}, stream, indent=2)
+            json.dump({'ssh_host': 'merak-cloud', 'site_url': 'https://beta.merakt.cn' if args.env == 'beta' else 'https://example.com', 'ref': 'origin/beta' if args.env == 'beta' else 'origin/main', 'assets_dir': '~/merak-assets/public', 'environment': args.env or 'production'}, stream, indent=2)
             stream.write('\n')
         args.config.chmod(0o600)
-        print('请填写这四项配置：', args.config)
+        print('请核对部署配置：', args.config)
         return
     config = load_config(args.config)
+    if args.env and args.env != config['environment']:
+        raise ValueError('--env 与配置文件的 environment 不一致，停止操作。')
     if args.ref:
         config['ref'] = args.ref
     if args.action == 'check':
@@ -133,10 +146,10 @@ def main():
     if args.action == 'rollback':
         if not args.restore_data:
             raise ValueError('回退会恢复部署前数据。确认后使用：./deploy.sh rollback --restore-data；当前数据会另存保留。')
-        remote = '/tmp/merak-upload-' + secrets.token_hex(8)
+        remote = f"/tmp/merak-upload-{config['environment']}-" + secrets.token_hex(8)
         ssh(config, 'mkdir', '-m', '700', remote)
         upload(config, WEB / 'scripts/deploy-target.py', remote=remote)
-        ssh(config, 'sudo', '-n', 'python3', remote + '/deploy-target.py', 'rollback')
+        ssh(config, 'sudo', '-n', 'python3', remote + '/deploy-target.py', 'rollback', '--env', config['environment'])
         ssh(config, 'rm', '-r', remote)
         return
     if not re.fullmatch(r'[A-Za-z0-9_./-]+', config['ref']) or config['ref'].startswith('-'):
@@ -162,17 +175,17 @@ def main():
         if not script.is_file():
             raise RuntimeError('该提交缺少打包脚本；请先提交并推送当前应用及脚本。')
         output = root / 'output'; output.mkdir()
-        run('bash', script, '--assets', config['assets_dir'], '--output', output, env={**os.environ, 'GIT_SHA': commit})
+        run('bash', script, '--assets', config['assets_dir'], '--output', output, env={**os.environ, 'GIT_SHA': commit, 'SITE_ENV': config['environment'], 'SERVER_URL': config['site_url']})
         archives = list(output.glob('*.tar.gz'))
         if len(archives) != 1:
             raise RuntimeError('未找到唯一的构建包')
         archive = archives[0]
-        smoke(archive, root)
-        remote = '/tmp/merak-upload-' + secrets.token_hex(8)
+        smoke(archive, root, config['environment'])
+        remote = f"/tmp/merak-upload-{config['environment']}-" + secrets.token_hex(8)
         ssh(config, 'mkdir', '-m', '700', remote)
         upload(config, archive, WEB / 'scripts/deploy-target.py', remote=remote)
         ssh(config, 'sudo', '-n', 'python3', remote + '/deploy-target.py', 'deploy',
-            '--archive', remote + '/' + archive.name, '--digest', digest(archive), '--release', release, '--site-url', config['site_url'])
+            '--archive', remote + '/' + archive.name, '--digest', digest(archive), '--release', release, '--site-url', config['site_url'], '--env', config['environment'])
         ssh(config, 'rm', '-r', remote)
         print('完成。请访问', config['site_url'], '检查域名、HTTPS 和页面内容。')
 

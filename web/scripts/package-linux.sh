@@ -5,6 +5,9 @@ set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 output_dir="$project_dir/../../outputs/releases"
 assets_dir=""
+site_env="${SITE_ENV:-production}"
+server_url="${SERVER_URL:-https://merakt.cn}"
+case "$site_env" in production|beta) ;; *) echo "SITE_ENV must be production or beta" >&2; exit 2 ;; esac
 check_only=false
 source_only=false
 usage() {
@@ -91,21 +94,26 @@ docker run --rm --platform linux/amd64 \
   --mount "type=bind,source=$package_stage/source,target=/app" \
   --mount "type=bind,source=$package_stage/export,target=/export" \
   -w /app -e NEXT_TELEMETRY_DISABLED=1 -e GIT_SHA="${GIT_SHA:-}" \
+  -e SITE_ENV="$site_env" -e SERVER_URL="$server_url" \
+  -e NEXT_PUBLIC_LOCAL_MEDIA="${NEXT_PUBLIC_LOCAL_MEDIA:-0}" \
   merak-build-local bash -eu -o pipefail -c '
     export PAYLOAD_SECRET="$(node -e "process.stdout.write(require(\"crypto\").randomBytes(32).toString(\"hex\"))")"
     export DATABASE_URL=file:/app/.data/build.db
-    export SERVER_URL=http://127.0.0.1:3000
     npm ci
-    npm test
-    npm run test:flight-worker
+    SITE_ENV=production npm test
+    SITE_ENV=production npm run test:flight-worker
+    python3 -m unittest discover -s tests/deployment
+    python3 -m unittest discover -s tests -p "test_beta_*.py"
     npm run build
     mkdir -p .next/standalone/.next
     cp -R .next/static .next/standalone/.next/static
     cp -R public .next/standalone/public
     node -e "if(process.platform!==\"linux\"||process.arch!==\"x64\")process.exit(1);require(\"sharp\");console.log(\"Linux AMD64 native dependency check passed\")"
     cp scripts/start-production.mjs scripts/prepare-runtime.mjs .next/standalone/
+    cp scripts/beta-refresh-data.py scripts/beta-refresh-data.sh scripts/beta-snapshot.py .next/standalone/
+    cp -R scripts/beta-edge .next/standalone/beta-edge
     cp -R scripts/maintenance .next/standalone/maintenance
-    node --import tsx -e "import(\"./src/migrations/index.ts\").then(({migrations})=>require(\"fs\").writeFileSync(\".next/standalone/release.json\",JSON.stringify({migrations:migrations.map(m=>m.name)})))"
+    node --import tsx -e "import(\"./src/migrations/index.ts\").then(({migrations})=>require(\"fs\").writeFileSync(\".next/standalone/release.json\",JSON.stringify({environment:process.env.SITE_ENV,commit:process.env.GIT_SHA,builtAt:new Date().toISOString(),migrations:migrations.map(m=>m.name)})))"
     test -f .next/standalone/server.js
     tar -czf /export/merak-linux-amd64.tar.gz -C .next/standalone .
   '

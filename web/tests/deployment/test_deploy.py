@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tarfile
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +53,25 @@ class DeploymentTests(unittest.TestCase):
             compose.assert_not_called()
         self.assertEqual((self.base / 'current').resolve().name, 'old')
 
+    def test_beta_deploy_uses_snapshot_activation_and_refuses_production_build(self):
+        with patch.object(target, 'ENV', 'beta'), patch.object(target, 'setup') as setup:
+            with self.assertRaisesRegex(RuntimeError, '构建环境'):
+                target.activate(self.archive, self.digest, 'wrong', 'https://beta.merakt.cn')
+            setup.assert_not_called()
+        with tarfile.open(self.archive, 'w:gz') as stream:
+            for name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs', 'release.json'):
+                content = b'{"environment":"beta"}' if name == 'release.json' else b'{}'
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                stream.addfile(info, io.BytesIO(content))
+        digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        with patch.object(target, 'ENV', 'beta'), patch.object(target, 'setup'), patch.object(target, 'run'), patch.object(target, 'beta_tools') as helper, patch.object(target, 'compose') as compose:
+            target.activate(self.archive, digest, 'beta', 'https://beta.merakt.cn')
+            helper.return_value.refresh.assert_called_once_with(candidate=self.base / 'releases/beta', locked=True, beta=self.base)
+            compose.assert_not_called()
+            target.rollback()
+            helper.return_value.rollback.assert_called_once_with(locked=True, beta=self.base)
+
     def test_failed_health_retains_data_and_blocks_next_release(self):
         with patch.object(target, 'setup'), patch.object(target, 'run'), patch.object(target, 'compose') as compose, patch.object(target, 'healthy', return_value=False):
             with self.assertRaises(RuntimeError):
@@ -85,6 +105,42 @@ class DeploymentTests(unittest.TestCase):
         config = self.base / 'config.json'
         config.write_text(json.dumps({'ssh_host': 'cloud', 'site_url': 'https://merakt.cn', 'ref': 'origin/main'}))
         with self.assertRaisesRegex(ValueError, 'assets_dir'):
+            local.load_config(config)
+
+    def test_beta_config_uses_its_own_domain_and_service(self):
+        assets = self.base / 'assets'; assets.mkdir(); (assets / 'reviewed.png').write_text('x')
+        config = self.base / 'beta.json'
+        config.write_text(json.dumps({'ssh_host': 'cloud', 'site_url': 'https://beta.merakt.cn', 'ref': 'origin/beta',
+                                      'assets_dir': str(assets), 'environment': 'beta'}))
+        loaded = local.load_config(config)
+        self.assertEqual(loaded['environment'], 'beta')
+        original = (target.ENV, target.BASE, target.CONTAINER, target.PROJECT, target.PORT, target.MEMORY)
+        try:
+            target.configure('beta')
+            self.assertEqual(target.BASE, Path('/opt/merak-beta'))
+            self.assertEqual(target.CONTAINER, 'merak-beta-web')
+            self.assertEqual(target.PROJECT, 'merak-beta-deploy')
+            self.assertEqual(target.PORT, '3100')
+            self.assertEqual(target.MEMORY, '800m')
+            target.validate_site_url('https://beta.merakt.cn')
+            with self.assertRaisesRegex(ValueError, 'beta.merakt.cn'):
+                target.validate_site_url('https://merakt.cn')
+            with self.assertRaisesRegex(ValueError, '正式环境'):
+                target.validate_site_url('https://beta.merakt.cn', 'production')
+        finally:
+            target.ENV, target.BASE, target.CONTAINER, target.PROJECT, target.PORT, target.MEMORY = original
+            target.BASE = self.base
+
+    def test_production_is_the_default_and_cannot_use_the_beta_domain(self):
+        assets = self.base / 'assets'; assets.mkdir(); (assets / 'reviewed.png').write_text('x')
+        config = self.base / 'default.json'
+        config.write_text(json.dumps({'ssh_host': 'cloud', 'site_url': 'https://merakt.cn', 'ref': 'origin/main', 'assets_dir': str(assets)}))
+        self.assertEqual(local.load_config(config)['environment'], 'production')
+        with patch.object(sys, 'argv', ['deploy.py', 'check', '--config', str(config), '--env', 'beta']):
+            with self.assertRaisesRegex(ValueError, '不一致'):
+                local.main()
+        config.write_text(json.dumps({'ssh_host': 'cloud', 'site_url': 'https://beta.merakt.cn', 'ref': 'origin/main', 'assets_dir': str(assets)}))
+        with self.assertRaisesRegex(ValueError, 'Beta 域名'):
             local.load_config(config)
 
 if __name__ == '__main__':

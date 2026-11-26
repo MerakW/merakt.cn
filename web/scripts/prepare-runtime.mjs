@@ -23,6 +23,11 @@ export function prepareRuntime(env, releaseDir) {
     if (relative === resolve(releaseDir) || relative.startsWith(resolve(releaseDir) + '/')) throw new Error('数据目录不能在程序版本目录内；请使用独立持久化目录。')
   }
   const manifest = JSON.parse(readFileSync(join(releaseDir, 'release.json'), 'utf8'))
+  const environment = env.SITE_ENV || 'production'
+  if (!['production', 'beta'].includes(environment)) throw new Error('SITE_ENV 必须是 production 或 beta。')
+  if ((manifest.environment && manifest.environment !== environment) || (environment === 'beta' && manifest.environment !== 'beta')) {
+    throw new Error('构建环境与运行环境不一致，请使用对应环境的运行包。')
+  }
   if (!Array.isArray(manifest.migrations) || !manifest.migrations.length || !manifest.migrations.every(x => typeof x === 'string')) throw new Error('部署包缺少迁移清单。')
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 })

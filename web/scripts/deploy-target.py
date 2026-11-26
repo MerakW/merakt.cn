@@ -4,18 +4,44 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
 import tarfile
 import time
 import urllib.request
+from urllib.parse import urlparse
 
-BASE = Path('/opt/merak')
+ENVIRONMENTS = {
+    'production': {'base': Path('/opt/merak'), 'container': 'merak-web', 'project': 'merak-deploy', 'port': '3000', 'memory': '1200m', 'heap': '768'},
+    'beta': {'base': Path('/opt/merak-beta'), 'container': 'merak-beta-web', 'project': 'merak-beta-deploy', 'port': '3100', 'memory': '800m', 'heap': '512'},
+}
 IMAGE = 'node:22-bookworm-slim'
+ENV = 'production'
+BASE = ENVIRONMENTS[ENV]['base']
+CONTAINER = ENVIRONMENTS[ENV]['container']
+PROJECT = ENVIRONMENTS[ENV]['project']
+PORT = ENVIRONMENTS[ENV]['port']
+MEMORY = ENVIRONMENTS[ENV]['memory']
+NODE_HEAP = ENVIRONMENTS[ENV]['heap']
+
+
+def configure(environment):
+    """Defaults stay on production; Beta must be requested explicitly."""
+    global ENV, BASE, CONTAINER, PROJECT, PORT, MEMORY, NODE_HEAP
+    settings = ENVIRONMENTS[environment]
+    ENV = environment
+    BASE = settings['base']
+    CONTAINER = settings['container']
+    PROJECT = settings['project']
+    PORT = settings['port']
+    MEMORY = settings['memory']
+    NODE_HEAP = settings['heap']
 
 
 def run(*args):
@@ -42,7 +68,7 @@ def unpack(archive, destination):
 
 
 def compose(*args):
-    run('docker', 'compose', '-p', 'merak-deploy', '-f', str(BASE / 'deploy-compose.json'), *args)
+    run('docker', 'compose', '-p', PROJECT, '-f', str(BASE / 'deploy-compose.json'), *args)
 
 
 def switch(release):
@@ -57,7 +83,7 @@ def healthy():
     last_error = '尚未收到响应'
     for _ in range(45):
         try:
-            with opener.open('http://127.0.0.1:3000/api/flights?limit=1', timeout=3) as response:
+            with opener.open(f'http://127.0.0.1:{PORT}/api/flights?limit=1', timeout=3) as response:
                 body = json.load(response)
                 if response.status == 200 and isinstance(body, dict) and isinstance(body.get('docs'), list):
                     return True
@@ -73,33 +99,62 @@ def setup(site_url):
     for name in ('releases', 'backups', 'data'):
         (BASE / name).mkdir(parents=True, exist_ok=True)
     # Do not take over an existing 1Panel or manually managed container.
-    result = subprocess.run(['docker', 'inspect', 'merak-web'], capture_output=True, text=True)
+    result = subprocess.run(['docker', 'inspect', CONTAINER], capture_output=True, text=True)
     if result.returncode == 0:
         labels = json.loads(result.stdout)[0]['Config'].get('Labels') or {}
-        if labels.get('com.docker.compose.project') != 'merak-deploy':
-            raise RuntimeError('已有 merak-web 由其他方式管理。请先完成一次性迁移，脚本不会接管或删除它。')
+        if labels.get('com.docker.compose.project') != PROJECT:
+            raise RuntimeError(f'已有 {CONTAINER} 由其他方式管理。请先完成一次性迁移，脚本不会接管或删除它。')
     settings = BASE / 'runtime.env'
     if not settings.exists():
         with settings.open('x') as stream:
-            stream.write(f'PAYLOAD_SECRET={secrets.token_hex(32)}\nSERVER_URL={site_url}\nMERAK_DATA_DIR=/data\nHOSTNAME=127.0.0.1\nPORT=3000\nNODE_OPTIONS=--max-old-space-size=768\nNEXT_TELEMETRY_DISABLED=1\n')
+            stream.write(f'PAYLOAD_SECRET={secrets.token_hex(32)}\nSERVER_URL={site_url}\nMERAK_DATA_DIR=/data\nHOSTNAME=127.0.0.1\nPORT={PORT}\nNODE_OPTIONS=--max-old-space-size={NODE_HEAP}\nNEXT_TELEMETRY_DISABLED=1\nSITE_ENV={ENV}\n')
         settings.chmod(0o600)
     values = dict(line.split('=', 1) for line in settings.read_text().splitlines() if '=' in line and not line.lstrip().startswith('#'))
-    for key, expected in {'SERVER_URL': site_url, 'MERAK_DATA_DIR': '/data', 'HOSTNAME': '127.0.0.1', 'PORT': '3000'}.items():
+    for key, expected in {'SERVER_URL': site_url, 'MERAK_DATA_DIR': '/data', 'HOSTNAME': '127.0.0.1', 'PORT': PORT}.items():
         if values.get(key) != expected:
-            raise RuntimeError(f'runtime.env 的 {key} 与单命令部署配置不符，请先核对；不会自动覆盖。')
+            raise RuntimeError(f'runtime.env 的 {key} 与 {ENV} 部署配置不符，请先核对；不会自动覆盖。')
+    if ENV == 'beta' and values.get('SITE_ENV') != 'beta':
+        raise RuntimeError('Beta 的 runtime.env 必须显式设置 SITE_ENV=beta。')
+    if ENV == 'production' and values.get('SITE_ENV', 'production') not in ('', 'production'):
+        raise RuntimeError('正式环境的 runtime.env 不能设置 SITE_ENV=beta。')
     if not values.get('PAYLOAD_SECRET') or values.get('DATABASE_URL') or values.get('MEDIA_DIR') or values.get('PAYLOAD_DROP_DATABASE') == 'true':
         raise RuntimeError('runtime.env 的数据库/密钥配置不兼容，停止发布。')
+    # The two environments must never share a signing secret.
+    sibling = ENVIRONMENTS['production' if ENV == 'beta' else 'beta']['base'] / 'runtime.env'
+    if sibling.is_file():
+        try:
+            sibling_values = dict(line.split('=', 1) for line in sibling.read_text().splitlines() if '=' in line and not line.lstrip().startswith('#'))
+        except OSError:
+            sibling_values = {}
+        if sibling_values.get('PAYLOAD_SECRET') and sibling_values.get('PAYLOAD_SECRET') == values.get('PAYLOAD_SECRET'):
+            raise RuntimeError('两个环境使用了相同的 PAYLOAD_SECRET，停止发布；请为 Beta 生成独立密钥。')
     config = {'services': {'web': {
-        'image': IMAGE, 'container_name': 'merak-web', 'platform': 'linux/amd64',
+        'image': IMAGE, 'container_name': CONTAINER, 'platform': 'linux/amd64',
         'user': '1000:1000', 'working_dir': '/app', 'command': ['node', 'start-production.mjs'],
         'init': True, 'restart': 'unless-stopped', 'network_mode': 'host',
         'env_file': [str(settings)], 'volumes': [f'{BASE}/current:/app', f'{BASE}/data:/data'],
-        'mem_limit': '1200m', 'stop_grace_period': '30s',
+        'mem_limit': MEMORY, 'stop_grace_period': '30s',
         'logging': {'driver': 'json-file', 'options': {'max-size': '10m', 'max-file': '3'}}}}}
     write_json(BASE / 'deploy-compose.json', config)
     run('docker', 'compose', 'version')
     # Pull before stopping the current service.
     run('docker', 'pull', IMAGE)
+
+
+def beta_tools(release=None):
+    directory = BASE / 'tools'
+    if release:
+        directory.mkdir(mode=0o700, exist_ok=True)
+        for name in ('beta-refresh-data.py', 'beta-refresh-data.sh', 'beta-snapshot.py'):
+            source = release / name
+            if not source.is_file():
+                raise RuntimeError('Beta 运行包缺少数据刷新工具：' + name)
+            shutil.copy2(source, directory / name)
+        shutil.copytree(release / 'beta-edge', directory / 'beta-edge', dirs_exist_ok=True)
+    spec = importlib.util.spec_from_file_location('beta_refresh', directory / 'beta-refresh-data.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def activate(archive, digest, release_id, site_url):
@@ -113,7 +168,7 @@ def activate(archive, digest, release_id, site_url):
     if current.exists() and not current.is_symlink():
         raise RuntimeError('current 不是受管版本链接；不会覆盖现有目录。')
     last = BASE / 'last-deploy.json'
-    prior = json.loads(last.read_text()) if last.exists() else {}
+    prior = json.loads(last.read_text()) if last.exists() and ENV != 'beta' else {}
     if prior.get('status') in ('failed', 'preparing') and prior.get('previous'):
         raise RuntimeError('上次发布未完成，请先 rollback --restore-data，保留原回退依据。')
     release = BASE / 'releases' / release_id
@@ -124,7 +179,16 @@ def activate(archive, digest, release_id, site_url):
     for file in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs', 'release.json'):
         if not (release / file).is_file():
             raise RuntimeError('运行包不完整：' + file)
+    manifest = json.loads((release / 'release.json').read_text())
+    if manifest.get('environment', 'production') != ENV:
+        raise RuntimeError('运行包的构建环境与部署环境不符。')
     setup(site_url)
+    if ENV == 'beta':
+        tools = beta_tools(release)
+        run('chown', '-R', '1000:1000', str(release))
+        tools.refresh(candidate=release, locked=True, beta=BASE)
+        print('Beta 发布及数据快照刷新成功：', release_id)
+        return
     maintenance = release / 'maintenance'
     if maintenance.is_dir():
         shutil.copytree(maintenance, BASE / 'maintenance', dirs_exist_ok=True)
@@ -163,6 +227,10 @@ def activate(archive, digest, release_id, site_url):
 
 
 def rollback():
+    if ENV == 'beta':
+        beta_tools().rollback(locked=True, beta=BASE)
+        print('已恢复上一组 Beta 程序和数据。')
+        return
     state = json.loads((BASE / 'last-deploy.json').read_text())
     if state['status'] == 'rolled-back' or not state.get('previous') or not state.get('backup'):
         raise RuntimeError('没有可回退的上一版；首次部署失败请修正原因后重新发布。')
@@ -189,6 +257,18 @@ def rollback():
     print('已恢复上一版及部署前数据。回退前的数据另存于：', retained)
 
 
+def validate_site_url(site_url, environment=None):
+    """A Beta deployment must never be pointed at the live domain, or the reverse."""
+    environment = environment or ENV
+    url = urlparse(site_url or '')
+    if url.scheme != 'https' or not url.hostname or url.username or url.password or any(c in (site_url or '') for c in '\r\n'):
+        raise ValueError('Invalid site URL')
+    if environment == 'beta' and url.hostname != 'beta.merakt.cn':
+        raise ValueError('Beta 部署必须使用 https://beta.merakt.cn，拒绝其他域名。')
+    if environment == 'production' and url.hostname == 'beta.merakt.cn':
+        raise ValueError('正式环境不能使用 Beta 域名。')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['deploy', 'rollback'])
@@ -196,17 +276,16 @@ def main():
     parser.add_argument('--digest')
     parser.add_argument('--release')
     parser.add_argument('--site-url')
+    parser.add_argument('--env', choices=ENVIRONMENTS, default='production')
     args = parser.parse_args()
+    configure(args.env)
     if os.geteuid() != 0:
         raise RuntimeError('云端发布助手需要 sudo 权限。')
-    import re
-    from urllib.parse import urlparse
     if args.action == 'deploy':
         if not args.archive or not re.fullmatch(r'[0-9a-f]{64}', args.digest or '') or not re.fullmatch(r'[0-9A-Za-z-]+', args.release or ''):
             raise ValueError('Invalid release arguments')
-        url = urlparse(args.site_url or '')
-        if url.scheme != 'https' or not url.hostname or url.username or url.password or any(c in args.site_url for c in '\r\n'):
-            raise ValueError('Invalid site URL')
+        validate_site_url(args.site_url)
+    os.umask(0o077)
     BASE.mkdir(parents=True, exist_ok=True)
     with (BASE / '.deploy.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

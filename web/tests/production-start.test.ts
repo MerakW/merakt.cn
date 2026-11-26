@@ -6,6 +6,20 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { prepareRuntime } from '../scripts/prepare-runtime.mjs'
 
+test('runtime rejects a release built for a different environment', () => {
+ const root = mkdtempSync(join(tmpdir(), 'merak-env-'))
+ try {
+  const release = join(root, 'release')
+  mkdirSync(release)
+  const env = { PAYLOAD_SECRET: 'isolated-test', MERAK_DATA_DIR: join(root, 'data') }
+  writeFileSync(join(release, 'release.json'), JSON.stringify({ environment: 'beta', migrations: ['initial'] }))
+  assert.throws(() => prepareRuntime(env, release), /构建环境/)
+  assert.equal(prepareRuntime({ ...env, SITE_ENV: 'beta' }, release).env.SITE_ENV, 'beta')
+  writeFileSync(join(release, 'release.json'), JSON.stringify({ migrations: ['initial'] }))
+  assert.throws(() => prepareRuntime({ ...env, SITE_ENV: 'beta' }, release), /构建环境/)
+ } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('production preparation preserves data, snapshots pending migrations and rejects unsafe history', () => {
  const root=mkdtempSync(join(tmpdir(),'merak-runtime-'))
  try {

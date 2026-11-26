@@ -263,3 +263,61 @@ location = /__maintenance.html {
 博客、毛五相册、近况和媒体编辑器提供「翻译为英文」：发送当前编辑器中的待翻译文字，先预览，再点击「填入译文」。已有英文默认保留，勾选「覆盖已有英文」才会重译。填入后沿用后台草稿、自动保存和发布流程。富文本只翻译文字节点，链接、图片、格式和嵌入内容保持原有结构；相册逐张配文和近况对话逐行处理。快速发布页提供独立配文翻译，审核后选择「使用译文」，再手动发布。
 
 翻译会将所选文字发送至 DeepSeek，并按服务账户计费；系统不会自动调用或重试付费请求。未配置密钥、超时、限流及不完整回复会显示错误，保留编辑器内容。单次最多 30,000 字、500 个文字节点，单段最多 8,000 字。无需数据库迁移。验证：`node --import tsx --test tests/translation.test.ts`。
+
+## Beta 测试站
+
+Beta 使用 `https://beta.merakt.cn`、`/opt/merak-beta`、`merak-beta-deploy` Compose 项目及本机端口 3100。构建与运行均设置 `SITE_ENV=beta`，运行包记录环境、完整提交号和构建时间。环境不匹配时启动失败。
+
+每次 Beta 部署会在线备份服务器当前正式 SQLite，复制媒体，在隔离容器内完成迁移，清理正式账号、会话、重置链接和任务队列，匿名化候机室及无线电留言，然后验证数据库、原图和缩略图。Beta 既有管理员和功能开关会保留。首次初始化从私有 `bootstrap.env` 创建独立管理员。部署与刷新共用锁，健康检查失败会自动恢复上一组程序和数据。
+
+### 配置访问入口
+
+在服务器为 `beta.merakt.cn` 配置 A 记录。配置了可用 IPv6 后再添加 AAAA。以下命令适用于宿主机 Nginx 的 Ubuntu 部署，在仓库 `web` 目录执行。使用 1Panel/OpenResty 时，将相同 server 配置与证书、密码文件放入该代理容器可读取的位置，并使用对应的配置检查和重载命令。
+
+```sh
+sudo apt-get install nginx certbot apache2-utils
+sudo install -d /var/lib/letsencrypt/.well-known/acme-challenge
+sudo install -m 644 scripts/beta-edge/bootstrap-http.conf /etc/nginx/conf.d/merak-beta.conf
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot certonly --webroot -w /var/lib/letsencrypt --cert-name beta.merakt.cn -d beta.merakt.cn
+sudo htpasswd -c /etc/nginx/merak-beta.htpasswd beta
+sudo chown root:www-data /etc/nginx/merak-beta.htpasswd
+sudo chmod 640 /etc/nginx/merak-beta.htpasswd
+sudo install -m 644 scripts/beta-edge/beta.conf /etc/nginx/conf.d/merak-beta.conf
+sudo nginx -t
+sudo systemctl reload nginx
+sudo install -m 755 scripts/beta-edge/renewal-hook.sh /etc/letsencrypt/renewal-hooks/deploy/merak-beta-nginx
+sudo systemctl enable --now certbot.timer
+sudo certbot renew --cert-name beta.merakt.cn --dry-run --run-deploy-hooks
+python3 scripts/beta-edge/probe.py
+```
+
+`www-data` 应与实际 Nginx worker 的组一致。已有密码文件添加用户时使用 `htpasswd`，省略 `-c`。HTTPS 下的页面、后台、API、媒体与静态文件均需 Basic Auth，并带 noindex。HTTP 的 ACME 路径只提供续期 token，其余请求跳转到 HTTPS。代理保留 Cookie，让 Payload 使用独立的 `merak-beta-*` 会话。
+
+### 首次发布与刷新
+
+先在服务器建立 `/opt/merak-beta`，以 0600 权限创建 `/opt/merak-beta/bootstrap.env`，填入 `BETA_ADMIN_EMAIL` 和 `BETA_ADMIN_PASSWORD`。密码至少 12 个字符，并使用独立于正式站的密码。Basic Auth 与 Payload 管理员是两个账号。部署成功并确认登录后，可以移除这个初始化文件，后续刷新保留数据库中的 Beta 管理员。
+
+在构建机器的 `web` 目录创建配置，填写 SSH 别名、已审核公开素材目录和已推送的候选 ref。
+
+```sh
+./deploy.sh init --env beta --config .env.deploy.beta.json
+./deploy.sh check --config .env.deploy.beta.json
+./deploy.sh --config .env.deploy.beta.json
+```
+
+Beta 的 `runtime.env` 自动生成独立 `PAYLOAD_SECRET`。保持 `MERAK_DATA_DIR=/data`、`HOSTNAME=127.0.0.1`、`PORT=3100`、`SITE_ENV=beta`、`SERVER_URL=https://beta.merakt.cn`。应用会关闭邮件、推送、航班同步、付费查询和 COS 写入。翻译仅在配置独立 `DEEPSEEK_BETA_API_KEY` 后启用。运行包默认复用已审核静态 COS 地址，动态上传与抓取的图片通过 Beta 同源媒体接口读取，存入独立媒体目录。
+
+仅刷新数据或恢复上一组数据和程序时，在服务器执行以下命令。
+
+```sh
+sudo sh /opt/merak-beta/tools/beta-refresh-data.sh
+sudo sh /opt/merak-beta/tools/beta-refresh-data.sh --rollback
+```
+
+也可在构建机器运行 `./deploy.sh rollback --restore-data --config .env.deploy.beta.json`。刷新过程被中断时，下次刷新先按本地事务记录恢复上一组程序和数据。保留目录包括 `data-before-refresh-*`、`data-failed-refresh-*` 和 `refresh-stage-*`，权限受限。核对 `/opt/merak-beta/last-refresh.json` 后按需清理旧组，保留当前回滚记录引用的目录。
+
+通过认证的 `/api/beta/version` 返回环境、候选提交、构建时间、快照时间、来源版本和迁移列表。旧正式运行包仅有短提交号时，来源版本保留短提交号。首次验收应检查后台登录、功能开关读写、上传与原图/缩略图，再运行 `probe.py --credentials /path/to/private.json --media-path /api/media/file/实际文件名`。凭据文件使用 0600 权限，JSON 字段为 `username` 和 `password`，对应入口 Basic Auth。
+
+Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站自己的数据库上执行迁移。正式站与 Beta 各自保留对应的备份与媒体。
