@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import time
 from urllib.parse import urlparse
+import urllib.error
 import urllib.request
 
 WEB = Path(__file__).resolve().parent.parent
@@ -71,6 +72,30 @@ def upload(config, *files, remote):
     run('scp', '-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', *files, f"{config['ssh_host']}:{remote}/")
 
 
+def header_text(headers, name):
+    if hasattr(headers, 'get_all'):
+        return ','.join(headers.get_all(name) or [])
+    return str(headers.get(name, ''))
+
+
+def verify_beta_smoke(opener, base_url, api_headers):
+    if 'noindex' not in header_text(api_headers, 'X-Robots-Tag').lower():
+        raise RuntimeError('Beta 运行包预检失败：API 响应缺少 X-Robots-Tag: noindex。')
+    try:
+        with opener.open(f'{base_url}/robots.txt', timeout=3) as robots:
+            robots_status = robots.status
+            robots_headers = robots.headers
+            robots_body = robots.read().decode('utf-8', 'replace')
+    except urllib.error.URLError as error:
+        raise RuntimeError(f'Beta 运行包预检失败：/robots.txt 请求出错（{error}）。') from error
+    if (
+        robots_status != 200
+        or 'Disallow: /' not in robots_body
+        or 'noindex' not in header_text(robots_headers, 'X-Robots-Tag').lower()
+    ):
+        raise RuntimeError('Beta 运行包预检失败：/robots.txt 未返回 Disallow: / 或缺少 X-Robots-Tag: noindex。')
+
+
 def smoke(archive, root, environment='production'):
     app, data = root / 'app', root / 'data'
     app.mkdir(); data.mkdir()
@@ -92,20 +117,26 @@ def smoke(archive, root, environment='production'):
         # Health checks target a local container, never the system HTTP proxy.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         last_error = '尚未收到响应'
+        ready_headers = None
         for attempt in range(60):
             try:
                 with opener.open(f'http://127.0.0.1:{port}/api/flights?limit=1', timeout=3) as response:
                     body = json.load(response)
                     if response.status == 200 and isinstance(body, dict) and isinstance(body.get('docs'), list):
-                        print('运行包预检通过：空库自动初始化、API 可访问。')
-                        return
+                        ready_headers = response.headers
+                        break
                     last_error = f'HTTP {response.status}，响应不含有效 docs 列表'
             except (OSError, ValueError) as error:
                 last_error = f'{type(error).__name__}: {error}'
             time.sleep(1)
-        print('运行包预检最后错误（直连本机，未使用代理）：', last_error, flush=True)
-        run('docker', 'logs', '--tail', '60', name)
-        raise RuntimeError('运行包预检失败，未上传云端。')
+        if ready_headers is None:
+            print('运行包预检最后错误（直连本机，未使用代理）：', last_error, flush=True)
+            run('docker', 'logs', '--tail', '60', name)
+            raise RuntimeError('运行包预检失败，未上传云端。')
+        if environment == 'beta':
+            verify_beta_smoke(opener, f'http://127.0.0.1:{port}', ready_headers)
+        print('运行包预检通过：空库自动初始化、API 可访问。')
+        return
     finally:
         subprocess.run(['docker', 'rm', '-f', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

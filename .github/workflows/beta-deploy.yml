@@ -1,0 +1,49 @@
+name: Beta Auto Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Optional branch, tag, or commit SHA to build and deploy to Beta (defaults to selected branch HEAD)'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Build, test, and smoke-check only without uploading to the Beta server'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-beta:
+    name: Build, Verify & Deploy Beta
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: beta
+      url: https://beta.merakt.cn
+    steps:
+      - name: Checkout target ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Run Beta build, verification and deploy
+        env:
+          BETA_DRY_RUN: ${{ inputs.dry_run }}
+          BETA_SSH_HOST: ${{ secrets.BETA_SSH_HOST }}
+          BETA_SSH_PORT: ${{ secrets.BETA_SSH_PORT }}
+          BETA_SSH_USER: ${{ secrets.BETA_SSH_USER }}
+          BETA_SSH_KEY: ${{ secrets.BETA_SSH_KEY }}
+          BETA_SSH_KNOWN_HOSTS: ${{ secrets.BETA_SSH_KNOWN_HOSTS }}
+        run: python3 web/scripts/beta-ci-deploy.py

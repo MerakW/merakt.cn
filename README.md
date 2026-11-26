@@ -321,3 +321,19 @@ sudo sh /opt/merak-beta/tools/beta-refresh-data.sh --rollback
 通过认证的 `/api/beta/version` 返回环境、候选提交、构建时间、快照时间、来源版本和迁移列表。旧正式运行包仅有短提交号时，来源版本保留短提交号。首次验收应检查后台登录、功能开关读写、上传与原图/缩略图，再运行 `probe.py --credentials /path/to/private.json --media-path /api/media/file/实际文件名`。凭据文件使用 0600 权限，JSON 字段为 `username` 和 `password`，对应入口 Basic Auth。
 
 Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站自己的数据库上执行迁移。正式站与 Beta 各自保留对应的备份与媒体。
+
+### GitHub Actions 自动构建与部署
+
+仓库包含 [`.github/workflows/beta-deploy.yml`](.github/workflows/beta-deploy.yml) 工作流：默认在每次向 `main` 分支推送新提交后自动运行，在 GitHub 云端 Runner 完成 Beta 环境变量下的依赖安装、单元测试、部署/快照测试、Linux AMD64 构建与本地 Docker 冒烟预检（含 `X-Robots-Tag: noindex` 与 `/robots.txt` 拦截校验），通过后经 SSH 上传运行包并调用云端 `deploy-target.py` 完成快照刷新与健康检查。如部署失败，云端事务与回滚机制会自动恢复上一组程序和数据，且工作流不会对同一失败提交自动重试。
+
+如需临时针对其他分支或指定提交部署 Beta，可在 GitHub Actions 页面选择 **Beta Auto Deploy** → **Run workflow**，填写 `ref`（留空则部署所选分支的最新提交），或勾选 `dry_run` 仅运行构建与预检。若需更改默认自动构建分支，可调整工作流文件中 `on.push.branches` 的配置。
+
+在启用自动上传前，需在 GitHub 仓库 `Settings → Environments → beta` 配置以下 Secrets：
+
+- `BETA_SSH_HOST`：云服务器主机名或 IPv4 地址
+- `BETA_SSH_USER`：具备 `sudo -n python3 .../deploy-target.py` 权限的部署用户名
+- `BETA_SSH_KEY`：专用部署 SSH 私钥
+- `BETA_SSH_KNOWN_HOSTS`：云服务器 SSH 公钥指纹记录（`ssh-keyscan` 核验后填入）
+- `BETA_SSH_PORT`（可选）：SSH 端口，未配置时默认 `22`
+
+若自动 `push` 触发时尚未配置这组 Secrets，工作流仍会完成构建、测试与容器冒烟预检，并跳过云端上传。
