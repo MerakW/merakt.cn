@@ -1,9 +1,7 @@
-import base64
 from email.message import Message
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
-import json
 from pathlib import Path
 import shutil
 import socket
@@ -29,57 +27,95 @@ def headers(**values):
     return result
 
 
-DENIED = headers(WWW_Authenticate='Basic realm="Merak Beta"',
-                 X_Robots_Tag='noindex, nofollow, noarchive')
+NOINDEX = headers(X_Robots_Tag='noindex, nofollow, noarchive')
 
 
 class ProbeTests(unittest.TestCase):
-    def test_pre_data_guard_checks_every_surface_get_and_head(self):
-        with patch.object(probe, 'request', return_value=(401, DENIED)) as request:
+    def test_boundary_checks_every_surface_get_and_head_without_basic_auth(self):
+        def pre_deploy(origin, path, method='GET', timeout=15):
+            return 502, NOINDEX, b''
+
+        with patch.object(probe, 'request', side_effect=pre_deploy) as request:
             self.assertEqual(probe.check('https://beta.merakt.cn'), [])
         self.assertEqual({call.args[1] for call in request.call_args_list}, set(probe.PATHS))
         self.assertEqual(len(request.call_args_list), len(probe.PATHS) * 2)
-        self.assertTrue(all(call.kwargs.get('authorization') is None for call in request.call_args_list))
 
-    def test_guard_rejects_bypasses_redirects_and_missing_protection(self):
-        for status, values in ((200, DENIED), (302, DENIED), (403, DENIED),
-                               (401, headers(WWW_Authenticate='Bearer')),
-                               (401, headers(WWW_Authenticate='Basic realm="Beta"'))):
-            with self.subTest(status=status, headers=values), patch.object(probe, 'request', return_value=(status, values)):
-                self.assertTrue(probe.check('https://beta.merakt.cn'))
+        def live_open(origin, path, method='GET', timeout=15):
+            if path == '/api/beta/version':
+                return 403, NOINDEX, b''
+            if path == '/robots.txt':
+                return 200, NOINDEX, b'' if method == 'HEAD' else b'User-Agent: *\nDisallow: /\n'
+            return 200, NOINDEX, b''
 
-    def test_private_credentials_are_required(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / 'credentials.json'
-            path.write_text(json.dumps({'username': 'beta', 'password': 'secret'}))
-            path.chmod(0o644)
-            with self.assertRaises(ValueError):
-                probe.credentials(path)
-            path.chmod(0o600)
-            self.assertEqual(probe.credentials(path), 'Basic ' + base64.b64encode(b'beta:secret').decode())
-            link = path.with_name('link'); link.symlink_to(path)
-            with self.assertRaises(OSError):
-                probe.credentials(link)
+        with patch.object(probe, 'request', side_effect=live_open):
+            self.assertEqual(probe.check('https://beta.merakt.cn'), [])
 
-    def test_authenticated_redirect_never_accepts_an_external_target(self):
-        for location, passes in (('/admin/login', True), ('https://merakt.cn/admin', False),
-                                 ('//other.example/admin', False), ('/unrelated', False)):
-            def response(origin, path, method='GET', authorization=None, timeout=15):
-                if authorization:
-                    return 302, headers(Location=location, X_Robots_Tag='noindex, nofollow, noarchive')
-                return 401, DENIED
-            with self.subTest(location=location), patch.object(probe, 'request', side_effect=response):
-                self.assertEqual(not probe.check('https://beta.merakt.cn', 'Basic token'), passes)
+    def test_guard_rejects_missing_noindex_external_redirects_public_version_and_allow_robots(self):
+        def missing_noindex(origin, path, method='GET', timeout=15):
+            return (403 if path == '/api/beta/version' else 200), headers(X_Robots_Tag='noindex'), b''
 
-    def test_media_acceptance_requires_real_image_response(self):
-        def response(origin, path, method='GET', authorization=None, timeout=15):
-            if not authorization:
-                return 401, DENIED
-            return 200, headers(Content_Type='text/html', X_Robots_Tag='noindex, nofollow, noarchive')
-        with patch.object(probe, 'request', side_effect=response):
-            self.assertTrue(probe.check('https://beta.merakt.cn', 'Basic token', '/api/media/file/photo.png'))
+        with patch.object(probe, 'request', side_effect=missing_noindex):
+            self.assertTrue(probe.check('https://beta.merakt.cn'))
 
-    def test_credentials_cannot_be_sent_to_arbitrary_url(self):
+        def public_version(origin, path, method='GET', timeout=15):
+            return 200, NOINDEX, b'Disallow: /' if path == '/robots.txt' and method == 'GET' else b''
+
+        with patch.object(probe, 'request', side_effect=public_version):
+            failures = probe.check('https://beta.merakt.cn')
+            self.assertTrue(any('/api/beta/version' in item for item in failures))
+
+        def allow_robots(origin, path, method='GET', timeout=15):
+            if path == '/api/beta/version':
+                return 403, NOINDEX, b''
+            if path == '/robots.txt' and method == 'GET':
+                return 200, NOINDEX, b'User-Agent: *\nAllow: /\n'
+            return 200, NOINDEX, b''
+
+        with patch.object(probe, 'request', side_effect=allow_robots):
+            failures = probe.check('https://beta.merakt.cn')
+            self.assertTrue(any('/robots.txt' in item for item in failures))
+
+        for location, passes in (('/admin/login', True), ('https://merakt.cn/admin', False), ('//other.example/admin', False)):
+            def redirect_response(origin, path, method='GET', timeout=15):
+                if path == '/api/beta/version':
+                    return 403, NOINDEX, b''
+                if path == '/admin':
+                    return 302, headers(Location=location, X_Robots_Tag='noindex, nofollow, noarchive'), b''
+                if path == '/robots.txt' and method == 'GET':
+                    return 200, NOINDEX, b'User-Agent: *\nDisallow: /\n'
+                return 200, NOINDEX, b''
+
+            with self.subTest(location=location), patch.object(probe, 'request', side_effect=redirect_response):
+                self.assertEqual(not probe.check('https://beta.merakt.cn'), passes)
+
+    def test_media_acceptance_requires_real_media_admin_robots_and_protected_version(self):
+        def acceptance_response(media_type='image/webp', admin_location='/admin/login', version_status=403, robots_body=b'User-Agent: *\nDisallow: /\n'):
+            def respond(origin, path, method='GET', timeout=15):
+                if path == '/api/beta/version':
+                    return version_status, NOINDEX, b''
+                if path == '/robots.txt':
+                    return 200, NOINDEX, b'' if method == 'HEAD' else robots_body
+                if path == '/admin':
+                    return 302, headers(Location=admin_location, X_Robots_Tag='noindex, nofollow, noarchive'), b''
+                if path == '/api/media/file/photo.webp':
+                    return 200, headers(Content_Type=media_type, X_Robots_Tag='noindex, nofollow, noarchive'), b''
+                return 200, NOINDEX, b''
+            return respond
+
+        for media_type in ('image/webp', 'video/mp4'):
+            with self.subTest(media_type=media_type), patch.object(probe, 'request', side_effect=acceptance_response(media_type=media_type)):
+                self.assertEqual(probe.check('https://beta.merakt.cn', '/api/media/file/photo.webp'), [])
+
+        for kwargs in (
+            {'media_type': 'text/html'},
+            {'admin_location': '/unrelated'},
+            {'version_status': 404},
+            {'robots_body': b'User-Agent: *\nAllow: /\n'},
+        ):
+            with self.subTest(kwargs=kwargs), patch.object(probe, 'request', side_effect=acceptance_response(**kwargs)):
+                self.assertTrue(probe.check('https://beta.merakt.cn', '/api/media/file/photo.webp'))
+
+    def test_origin_and_path_validation(self):
         for value in ('http://beta.merakt.cn', 'https://u:p@beta.merakt.cn', 'https://beta.merakt.cn/path'):
             with self.assertRaises(ValueError):
                 probe.origin_url(value)
@@ -104,12 +140,29 @@ class NginxIntegrationTests(unittest.TestCase):
         seen = self.seen
 
         class Upstream(BaseHTTPRequestHandler):
-            def do_GET(self):
+            def respond(self, send_body):
                 seen.append(dict(self.headers))
-                self.send_response(404 if self.path == '/missing' else 200)
-                self.send_header('Content-Type', 'image/png' if self.path.startswith('/api/media/file/') else 'text/html')
+                if self.path == '/missing':
+                    status, content_type, body = 404, 'text/html', b'missing'
+                elif self.path == '/api/beta/version':
+                    status, content_type, body = 403, 'application/json', b'{"error":"Forbidden"}'
+                elif self.path == '/robots.txt':
+                    status, content_type, body = 200, 'text/plain', b'User-Agent: *\nDisallow: /\n'
+                elif self.path.startswith('/api/media/file/'):
+                    status, content_type, body = 200, 'image/png', b'upstream'
+                else:
+                    status, content_type, body = 200, 'text/html', b'upstream'
+                self.send_response(status)
+                self.send_header('Content-Type', content_type)
                 self.end_headers()
-                self.wfile.write(b'upstream')
+                if send_body:
+                    self.wfile.write(body)
+
+            def do_GET(self):
+                self.respond(True)
+
+            def do_HEAD(self):
+                self.respond(False)
 
             def log_message(self, *args):
                 return
@@ -121,9 +174,6 @@ class NginxIntegrationTests(unittest.TestCase):
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                         '-subj', '/CN=localhost', '-keyout', str(self.base / 'key.pem'),
                         '-out', str(self.base / 'cert.pem')], check=True, capture_output=True)
-        digest = subprocess.run(['openssl', 'passwd', '-apr1', '-stdin'], input=b'edge-secret\n',
-                                check=True, capture_output=True).stdout.decode().strip()
-        (self.base / 'htpasswd').write_text('beta:' + digest + '\n')
         self.http_port, self.port = free_port(), free_port()
         config = (EDGE / 'beta.conf').read_text()
         config = config.replace('listen 80;', f'listen 127.0.0.1:{self.http_port};').replace('listen [::]:80;', '')
@@ -131,7 +181,6 @@ class NginxIntegrationTests(unittest.TestCase):
         for source, destination in (
             ('/etc/letsencrypt/live/beta.merakt.cn/fullchain.pem', self.base / 'cert.pem'),
             ('/etc/letsencrypt/live/beta.merakt.cn/privkey.pem', self.base / 'key.pem'),
-            ('/etc/nginx/merak-beta.htpasswd', self.base / 'htpasswd'),
             ('/var/lib/letsencrypt', self.base / 'acme'),
             ('127.0.0.1:3100', f'127.0.0.1:{self.upstream.server_port}')):
             config = config.replace(source, str(destination))
@@ -157,39 +206,37 @@ class NginxIntegrationTests(unittest.TestCase):
         self.process.terminate()
         self.process.communicate(timeout=5)
 
-    def request(self, origin, path, method='GET', authorization=None, timeout=15, cookie=None):
+    def request(self, origin, path, method='GET', timeout=15, extra_headers=None):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.load_verify_locations(str(self.base / 'cert.pem'))
         connection = http.client.HTTPSConnection('127.0.0.1', self.port, context=context, timeout=timeout)
-        values = {'Host': 'beta.merakt.cn'}
-        if authorization:
-            values['Authorization'] = authorization
-        if cookie:
-            values['Cookie'] = cookie
+        values = {'Host': 'beta.merakt.cn', **(extra_headers or {})}
         try:
             connection.request(method, path, headers=values)
             response = connection.getresponse()
-            response.read()
-            return response.status, response.headers
+            body = b'' if method == 'HEAD' else response.read(4096)
+            return response.status, response.headers, body
         finally:
             connection.close()
 
-    def test_actual_nginx_guards_entire_origin_and_preserves_payload_cookie(self):
-        token = 'Basic ' + base64.b64encode(b'beta:edge-secret').decode()
+    def test_actual_nginx_serves_open_beta_strips_version_token_and_adds_noindex(self):
         with patch.object(probe, 'request', side_effect=self.request):
-            self.assertEqual(probe.check('https://beta.merakt.cn', token, '/api/media/file/image.png'), [])
-        self.assertEqual(self.request('', '/admin', authorization='Basic d3Jvbmc6d3Jvbmc=')[0], 401)
-        status, values = self.request('', '/api/users/me', authorization=token, cookie='beta-token=cookie')
+            self.assertEqual(probe.check('https://beta.merakt.cn', '/api/media/file/image.png'), [])
+        status, _, _ = self.request(
+            '',
+            '/api/users/me',
+            extra_headers={'Cookie': 'merak-beta-token=cookie', 'X-Beta-Version-Token': 'forged-token'},
+        )
         self.assertEqual(status, 200)
-        self.assertNotIn('Authorization', self.seen[-1])
-        self.assertEqual(self.seen[-1]['Cookie'], 'beta-token=cookie')
+        self.assertEqual(self.seen[-1]['Cookie'], 'merak-beta-token=cookie')
         self.assertEqual(self.seen[-1]['X-Forwarded-Proto'], 'https')
-        status, values = self.request('', '/missing', authorization=token)
+        self.assertFalse(any(k.lower() == 'x-beta-version-token' and v for k, v in self.seen[-1].items()))
+        status, values, _ = self.request('', '/missing')
         self.assertEqual(status, 404)
         self.assertTrue(probe.noindex(values))
         self.upstream.shutdown(); self.upstream.server_close()
-        status, values = self.request('', '/', authorization=token)
+        status, values, _ = self.request('', '/')
         self.assertEqual(status, 502)
         self.assertTrue(probe.noindex(values))
 

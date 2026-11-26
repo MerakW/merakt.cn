@@ -3,6 +3,8 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -211,7 +213,21 @@ class DockerRuntime:
                         metadata = self.beta / 'data' / 'beta-snapshot.json'
                         if metadata.exists():
                             expected = json.loads(metadata.read_text())
-                            with opener.open('http://127.0.0.1:3100/api/beta/version', timeout=5) as version:
+                            runtime_path = safe_path(self.beta / 'runtime.env')
+                            runtime_values = dict(
+                                line.split('=', 1)
+                                for line in runtime_path.read_text().splitlines()
+                                if '=' in line and not line.lstrip().startswith('#')
+                            )
+                            secret = runtime_values.get('PAYLOAD_SECRET', '')
+                            if not secret:
+                                return False
+                            token = hmac.new(secret.encode(), b'beta-version-health', hashlib.sha256).hexdigest()
+                            version_request = urllib.request.Request(
+                                'http://127.0.0.1:3100/api/beta/version',
+                                headers={'X-Beta-Version-Token': token},
+                            )
+                            with opener.open(version_request, timeout=5) as version:
                                 actual = json.load(version)
                             if any(actual.get(key) != expected.get(key) for key in ('revision', 'snapshotAt', 'migrations')):
                                 return False

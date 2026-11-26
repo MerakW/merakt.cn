@@ -272,18 +272,15 @@ Beta 使用 `https://beta.merakt.cn`、`/opt/merak-beta`、`merak-beta-deploy` C
 
 ### 配置访问入口
 
-在服务器为 `beta.merakt.cn` 配置 A 记录。配置了可用 IPv6 后再添加 AAAA。以下命令适用于宿主机 Nginx 的 Ubuntu 部署，在仓库 `web` 目录执行。使用 1Panel/OpenResty 时，将相同 server 配置与证书、密码文件放入该代理容器可读取的位置，并使用对应的配置检查和重载命令。
+在服务器为 `beta.merakt.cn` 配置 A 记录。配置了可用 IPv6 后再添加 AAAA。以下命令适用于宿主机 Nginx 的 Ubuntu 部署，在仓库 `web` 目录执行。使用 1Panel/OpenResty 时，将相同 server 配置与证书放入该代理容器可读取的位置，并使用对应的配置检查和重载命令。
 
 ```sh
-sudo apt-get install nginx certbot apache2-utils
+sudo apt-get install nginx certbot
 sudo install -d /var/lib/letsencrypt/.well-known/acme-challenge
 sudo install -m 644 scripts/beta-edge/bootstrap-http.conf /etc/nginx/conf.d/merak-beta.conf
 sudo nginx -t
 sudo systemctl reload nginx
 sudo certbot certonly --webroot -w /var/lib/letsencrypt --cert-name beta.merakt.cn -d beta.merakt.cn
-sudo htpasswd -c /etc/nginx/merak-beta.htpasswd beta
-sudo chown root:www-data /etc/nginx/merak-beta.htpasswd
-sudo chmod 640 /etc/nginx/merak-beta.htpasswd
 sudo install -m 644 scripts/beta-edge/beta.conf /etc/nginx/conf.d/merak-beta.conf
 sudo nginx -t
 sudo systemctl reload nginx
@@ -293,11 +290,11 @@ sudo certbot renew --cert-name beta.merakt.cn --dry-run --run-deploy-hooks
 python3 scripts/beta-edge/probe.py
 ```
 
-`www-data` 应与实际 Nginx worker 的组一致。已有密码文件添加用户时使用 `htpasswd`，省略 `-c`。HTTPS 下的页面、后台、API、媒体与静态文件均需 Basic Auth，并带 noindex。HTTP 的 ACME 路径只提供续期 token，其余请求跳转到 HTTPS。代理保留 Cookie，让 Payload 使用独立的 `merak-beta-*` 会话。
+HTTPS 下的页面、后台、API、媒体与静态文件均带 `X-Robots-Tag: noindex, nofollow, noarchive`；前台可直接访问以便朋友协助测试，后台 `/admin`、功能开关及 `/api/beta/version` 仍由独立的 Beta 管理员会话保护（边缘代理同时剥离外部传入的 `X-Beta-Version-Token`）。HTTP 的 ACME 路径只提供续期 token，其余请求跳转到 HTTPS。代理保留 Cookie，让 Payload 使用独立的 `merak-beta-*` 会话。
 
 ### 首次发布与刷新
 
-先在服务器建立 `/opt/merak-beta`，以 0600 权限创建 `/opt/merak-beta/bootstrap.env`，填入 `BETA_ADMIN_EMAIL` 和 `BETA_ADMIN_PASSWORD`。密码至少 12 个字符，并使用独立于正式站的密码。Basic Auth 与 Payload 管理员是两个账号。部署成功并确认登录后，可以移除这个初始化文件，后续刷新保留数据库中的 Beta 管理员。
+先在服务器建立 `/opt/merak-beta`，以 0600 权限创建 `/opt/merak-beta/bootstrap.env`，填入 `BETA_ADMIN_EMAIL` 和 `BETA_ADMIN_PASSWORD`。密码至少 12 个字符，并使用独立于正式站的密码。部署成功并确认登录后，可以移除这个初始化文件，后续刷新保留数据库中的 Beta 管理员。
 
 在构建机器的 `web` 目录创建配置，填写 SSH 别名、已审核公开素材目录和已推送的候选 ref。
 
@@ -318,7 +315,7 @@ sudo sh /opt/merak-beta/tools/beta-refresh-data.sh --rollback
 
 也可在构建机器运行 `./deploy.sh rollback --restore-data --config .env.deploy.beta.json`。刷新过程被中断时，下次刷新先按本地事务记录恢复上一组程序和数据。保留目录包括 `data-before-refresh-*`、`data-failed-refresh-*` 和 `refresh-stage-*`，权限受限。核对 `/opt/merak-beta/last-refresh.json` 后按需清理旧组，保留当前回滚记录引用的目录。
 
-通过认证的 `/api/beta/version` 返回环境、候选提交、构建时间、快照时间、来源版本和迁移列表。旧正式运行包仅有短提交号时，来源版本保留短提交号。首次验收应检查后台登录、功能开关读写、上传与原图/缩略图，再运行 `probe.py --credentials /path/to/private.json --media-path /api/media/file/实际文件名`。凭据文件使用 0600 权限，JSON 字段为 `username` 和 `password`，对应入口 Basic Auth。
+需登录后台访问的 `/api/beta/version` 返回环境、候选提交、构建时间、快照时间、来源版本和迁移列表。旧正式运行包仅有短提交号时，来源版本保留短提交号。首次验收应检查后台登录、功能开关读写、上传与原图/缩略图，再运行 `probe.py --media-path /api/media/file/实际文件名`。
 
 Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站自己的数据库上执行迁移。正式站与 Beta 各自保留对应的备份与媒体。
 

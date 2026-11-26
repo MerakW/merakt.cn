@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import importlib.util
 import contextlib
 import json
@@ -225,11 +227,14 @@ class RefreshTests(unittest.TestCase):
         (self.beta / 'data/beta-snapshot.json').write_text(json.dumps(expected))
         seen = []
 
-        def response(url, **kwargs):
+        def response(req, **kwargs):
+            url = req.full_url if hasattr(req, 'full_url') else req
             seen.append(url)
             if '/api/flights?' in url:
                 body, content_type = json.dumps({'docs': []}).encode(), 'application/json'
             elif url.endswith('/api/beta/version'):
+                expected_token = hmac.new(b'beta-secret', b'beta-version-health', hashlib.sha256).hexdigest()
+                self.assertEqual(req.get_header('X-beta-version-token'), expected_token)
                 body, content_type = json.dumps(expected).encode(), 'application/json'
             elif url.endswith('photo-480.webp'):
                 body, content_type = b'12', 'image/webp'
