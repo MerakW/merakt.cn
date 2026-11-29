@@ -9,6 +9,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -116,6 +117,52 @@ def write_private_file(path, content):
         stream.write(text)
 
 
+def verify_source(web_dir):
+    cwd = str(web_dir)
+    prod_env = {**os.environ, 'SITE_ENV': 'production'}
+    subprocess.run(['npm', 'ci', '--prefer-offline', '--no-audit', '--no-fund'], cwd=cwd, check=True, text=True)
+    subprocess.run(['npm', 'run', 'typecheck'], cwd=cwd, check=True, text=True)
+    subprocess.run(['npm', 'test'], cwd=cwd, check=True, text=True, env=prod_env)
+    subprocess.run(['npm', 'run', 'test:flight-worker'], cwd=cwd, check=True, text=True, env=prod_env)
+    subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests/deployment'], cwd=cwd, check=True, text=True)
+    subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_beta_*.py'], cwd=cwd, check=True, text=True)
+
+
+def build_source_archive(web_dir, root, assets_dir=None, deploy_mod=None):
+    deploy_mod = deploy_mod or load_deploy_module()
+    stage_out = root / 'source-stage'
+    stage_out.mkdir(parents=True, exist_ok=True)
+    script = web_dir / 'scripts/package-linux.sh'
+    command = ['bash', str(script), '--source-only', '--output', str(stage_out)]
+    if assets_dir is not None:
+        command.extend(['--assets', str(assets_dir)])
+    subprocess.run(
+        command,
+        check=True,
+        text=True,
+        env={
+            **os.environ,
+            'SITE_ENV': ENVIRONMENT,
+            'SERVER_URL': SITE_URL,
+            'NEXT_PUBLIC_LOCAL_MEDIA': '0',
+        },
+    )
+    gz_archive = stage_out / 'merak-source.tar.gz'
+    if not gz_archive.is_file():
+        raise RuntimeError('未找到生成的源码构建包：' + str(gz_archive))
+    xz_archive = root / 'merak-source.tar.xz'
+    with tarfile.open(gz_archive, 'r:gz') as src, tarfile.open(xz_archive, 'w:xz', preset=6) as dst:
+        for member in src.getmembers():
+            extracted = src.extractfile(member) if member.isfile() else None
+            try:
+                dst.addfile(member, extracted)
+            finally:
+                if extracted is not None:
+                    extracted.close()
+    gz_archive.unlink()
+    return xz_archive, deploy_mod.digest(xz_archive)
+
+
 def build_and_verify(web_dir, commit, root, assets_dir=None, deploy_mod=None):
     deploy_mod = deploy_mod or load_deploy_module()
     output = root / 'output'
@@ -162,11 +209,13 @@ def run_ssh_command(*args):
     )
 
 
-def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config, retry_delay=5):
+def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config, retry_delay=5, commit=None, source_mode=False):
     if not re.fullmatch(r'[0-9A-Za-z-]+', release_id):
         raise ValueError(f'Invalid release ID: {release_id}')
     if not re.fullmatch(r'[0-9a-f]{64}', archive_digest):
         raise ValueError(f'Invalid archive digest: {archive_digest}')
+    if source_mode and not re.fullmatch(r'[0-9a-f]{40}', commit or ''):
+        raise ValueError(f'Invalid commit for source mode: {commit}')
     with tempfile.TemporaryDirectory(prefix='merak-beta-ssh-') as ssh_dir:
         os.chmod(ssh_dir, 0o700)
         key_path = Path(ssh_dir) / 'id'
@@ -191,14 +240,17 @@ def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config
                     if attempt == 3:
                         raise
                     time.sleep(retry_delay)
-            activate_cmd = shlex.join([
-                'sudo', '-n', 'python3', f'{remote}/deploy-target.py', 'deploy',
+            activate_args = [
+                'sudo', '-n', '/usr/bin/python3', f'{remote}/deploy-target.py', 'deploy',
                 '--archive', f'{remote}/{archive.name}',
                 '--digest', archive_digest,
                 '--release', release_id,
                 '--site-url', SITE_URL,
                 '--env', ENVIRONMENT,
-            ])
+            ]
+            if source_mode:
+                activate_args.extend(['--source', '--commit', commit])
+            activate_cmd = shlex.join(activate_args)
             run_ssh_command('ssh', *ssh_args, target_host, activate_cmd)
         finally:
             subprocess.run(
@@ -258,14 +310,23 @@ def main():
     print(f'Beta 自动构建提交：{commit}（release={release_id}）', flush=True)
 
     with tempfile.TemporaryDirectory(prefix='merak-beta-ci-') as temporary:
-        archive, archive_digest = build_and_verify(
-            WEB, commit, Path(temporary), assets_dir=args.assets,
-        )
         if ssh_config is not None:
-            upload_and_activate(WEB, archive, archive_digest, release_id, ssh_config)
+            verify_source(WEB)
+            archive, archive_digest = build_source_archive(
+                WEB, Path(temporary), assets_dir=args.assets,
+            )
+            size_kib = archive.stat().st_size / 1024
+            print(f'源码包已生成：{archive.name}（{size_kib:.1f} KiB），准备上传至云端构建并部署。', flush=True)
+            upload_and_activate(
+                WEB, archive, archive_digest, release_id, ssh_config,
+                commit=commit, source_mode=True,
+            )
             mode = 'deployed'
             print(f'Beta 自动部署完成：{SITE_URL}', flush=True)
         else:
+            archive, archive_digest = build_and_verify(
+                WEB, commit, Path(temporary), assets_dir=args.assets,
+            )
             is_dry = args.dry_run or is_truthy(os.environ.get('BETA_DRY_RUN'))
             mode = 'dry-run' if is_dry else 'build-only-unconfigured'
             print(f'Beta 构建与预检完成（mode={mode}）。', flush=True)

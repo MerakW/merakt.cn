@@ -46,6 +46,24 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 target.unpack(self.archive, self.base / 'unpacked')
 
+    def test_unpack_supports_tar_xz_and_rejects_unsafe_members(self):
+        xz_archive = self.base / 'source.tar.xz'
+        with tarfile.open(xz_archive, 'w:xz') as stream:
+            info = tarfile.TarInfo('src/hello.txt')
+            info.size = 5
+            stream.addfile(info, io.BytesIO(b'hello'))
+        dest = self.base / 'unpacked-xz'
+        dest.mkdir()
+        target.unpack(xz_archive, dest)
+        self.assertEqual((dest / 'src/hello.txt').read_bytes(), b'hello')
+
+        for name, kind in (('../escape', tarfile.REGTYPE), ('link', tarfile.SYMTYPE)):
+            with tarfile.open(xz_archive, 'w:xz') as stream:
+                info = tarfile.TarInfo(name); info.type = kind; info.linkname = '/tmp'
+                stream.addfile(info)
+            with self.assertRaises(ValueError):
+                target.unpack(xz_archive, dest)
+
     def test_checksum_failure_does_not_touch_service(self):
         with patch.object(target, 'compose') as compose:
             with self.assertRaises(RuntimeError):
@@ -71,6 +89,67 @@ class DeploymentTests(unittest.TestCase):
             compose.assert_not_called()
             target.rollback()
             helper.return_value.rollback.assert_called_once_with(locked=True, beta=self.base)
+
+    def test_source_build_mode_requires_beta_and_commit_and_runs_bounded_docker(self):
+        commit = 'a' * 40
+        src_archive = self.base / 'merak-source.tar.xz'
+        with tarfile.open(src_archive, 'w:xz') as stream:
+            for member_name, data in (
+                ('package.json', b'{"name":"merak"}'),
+                ('package-lock.json', b'{}'),
+                ('next.config.mjs', b'export default {}'),
+                ('src/index.ts', b'export {}'),
+                ('scripts/start-production.mjs', b''),
+            ):
+                info = tarfile.TarInfo(member_name)
+                info.size = len(data)
+                stream.addfile(info, io.BytesIO(data))
+        src_digest = hashlib.sha256(src_archive.read_bytes()).hexdigest()
+
+        with patch.object(target, 'ENV', 'production'):
+            with self.assertRaisesRegex(ValueError, '仅 Beta'):
+                target.activate(src_archive, src_digest, 'prod-src', 'https://merakt.cn', source=True, commit=commit)
+        with patch.object(target, 'ENV', 'beta'):
+            with self.assertRaisesRegex(ValueError, '40 位'):
+                target.activate(src_archive, src_digest, 'beta-bad-sha', 'https://beta.merakt.cn', source=True, commit='abc123')
+
+        docker_cmds = []
+
+        def fake_run(*args):
+            docker_cmds.append(args)
+            if args[:2] == ('docker', 'run'):
+                mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
+                export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
+                for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):
+                    (export_host / file_name).write_text('{}')
+                (export_host / 'release.json').write_text(json.dumps({'environment': 'beta', 'commit': commit}))
+
+        with (
+            patch.object(target, 'ENV', 'beta'),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup'),
+            patch.object(target, 'run', side_effect=fake_run),
+            patch.object(target.subprocess, 'run') as sub_run,
+            patch.object(target, 'beta_tools') as helper,
+            patch.object(target, 'compose') as compose,
+        ):
+            target.activate(src_archive, src_digest, 'beta-src', 'https://beta.merakt.cn', source=True, commit=commit)
+            helper.return_value.refresh.assert_called_once_with(candidate=self.base / 'releases/beta-src', locked=True, beta=self.base)
+            compose.assert_not_called()
+            self.assertEqual(sub_run.call_args.args[0][:3], ['docker', 'rm', '-f'])
+
+        docker_run = next(cmd for cmd in docker_cmds if cmd[:2] == ('docker', 'run'))
+        joined = ' '.join(docker_run)
+        self.assertIn('--memory 1800m', joined)
+        self.assertIn('--memory-swap 3400m', joined)
+        self.assertIn('--cpus 2', joined)
+        self.assertIn('NODE_OPTIONS=--max-old-space-size=1280', joined)
+        self.assertIn('npm_config_registry=https://registry.npmmirror.com', joined)
+        self.assertIn('SITE_ENV=beta', joined)
+        self.assertIn(f'GIT_SHA={commit}', joined)
+        self.assertIn('build-cache/npm:/npm-cache', joined)
+        self.assertEqual(list(self.base.glob('build-stage-*')), [])
+        self.assertTrue((self.base / 'releases/beta-src/server.js').is_file())
 
     def test_failed_health_retains_data_and_blocks_next_release(self):
         with patch.object(target, 'setup'), patch.object(target, 'run'), patch.object(target, 'compose') as compose, patch.object(target, 'healthy', return_value=False):

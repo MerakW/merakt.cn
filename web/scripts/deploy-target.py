@@ -56,7 +56,8 @@ def write_json(path, value):
 
 def unpack(archive, destination):
     """Accept ordinary files/directories only; never follow archive links."""
-    with tarfile.open(archive, 'r:gz') as stream:
+    mode = 'r:xz' if archive.name.endswith(('.tar.xz', '.txz')) else 'r:gz'
+    with tarfile.open(archive, mode) as stream:
         members = stream.getmembers()
         for member in members:
             path = Path(member.name)
@@ -65,6 +66,91 @@ def unpack(archive, destination):
             if not (destination / path).resolve().is_relative_to(destination.resolve()):
                 raise ValueError('Archive path escapes release')
         stream.extractall(destination, members=members)
+
+
+def verify_digest(archive, digest):
+    checksum = hashlib.sha256()
+    with archive.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            checksum.update(block)
+    if checksum.hexdigest() != digest:
+        raise RuntimeError('运行包校验失败，未切换服务。')
+
+
+def ensure_image():
+    inspected = subprocess.run(['docker', 'image', 'inspect', IMAGE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if inspected.returncode != 0:
+        run('docker', 'pull', IMAGE)
+
+
+def build_beta_from_source(archive, release, commit, site_url):
+    if ENV != 'beta':
+        raise ValueError('仅 Beta 环境支持源码构建部署。')
+    if not re.fullmatch(r'[0-9a-f]{40}', commit or ''):
+        raise ValueError('源码构建部署必须提供完整的 40 位 --commit。')
+    stage = BASE / f'build-stage-{secrets.token_hex(6)}'
+    source_dir = stage / 'source'
+    export_dir = stage / 'export'
+    npm_cache = BASE / 'build-cache' / 'npm'
+    build_container = f'merak-beta-build-{secrets.token_hex(4)}'
+    build_script = (
+        'export PAYLOAD_SECRET="$(node -e "process.stdout.write(require(\'crypto\').randomBytes(32).toString(\'hex\"))")"\n'
+        'export DATABASE_URL=file:/app/.data/build.db\n'
+        'mkdir -p .data\n'
+        'npm ci --prefer-offline --no-audit --no-fund || '
+        'npm ci --registry=https://registry.npmjs.org --prefer-offline --no-audit --no-fund\n'
+        'npm run build\n'
+        'mkdir -p .next/standalone/.next public\n'
+        'cp -R .next/static .next/standalone/.next/static\n'
+        'cp -R public .next/standalone/public\n'
+        'node -e "if(process.platform!==\'linux\'||process.arch!==\'x64\')process.exit(1);require(\'sharp\');console.log(\'Linux AMD64 native dependency check passed\')"\n'
+        'cp scripts/start-production.mjs scripts/prepare-runtime.mjs .next/standalone/\n'
+        'cp scripts/beta-refresh-data.py scripts/beta-refresh-data.sh scripts/beta-snapshot.py .next/standalone/\n'
+        'cp -R scripts/beta-edge .next/standalone/beta-edge\n'
+        'cp -R scripts/maintenance .next/standalone/maintenance\n'
+        'node --import tsx -e "import(\'./src/migrations/index.ts\').then(({migrations})=>require(\'fs\').writeFileSync(\'.next/standalone/release.json\',JSON.stringify({environment:process.env.SITE_ENV,commit:process.env.GIT_SHA,builtAt:new Date().toISOString(),migrations:migrations.map(m=>m.name)})))"\n'
+        'test -f .next/standalone/server.js\n'
+        'cp -a .next/standalone/. /export/\n'
+    )
+    try:
+        stage.mkdir(mode=0o700, parents=True)
+        source_dir.mkdir(mode=0o700)
+        export_dir.mkdir(mode=0o700)
+        npm_cache.mkdir(parents=True, exist_ok=True)
+        unpack(archive, source_dir)
+        for required in ('package.json', 'package-lock.json', 'next.config.mjs', 'src', 'scripts'):
+            if not (source_dir / required).exists():
+                raise RuntimeError('源码构建包缺少必要文件：' + required)
+        run('chown', '-R', '1000:1000', str(stage), str(npm_cache))
+        ensure_image()
+        run(
+            'docker', 'run', '--rm', '--init', '--name', build_container,
+            '--platform', 'linux/amd64',
+            '--user', '1000:1000',
+            '--memory', '1800m', '--memory-swap', '3400m', '--cpus', '2',
+            '-w', '/app',
+            '-e', 'NODE_OPTIONS=--max-old-space-size=1280',
+            '-e', 'npm_config_cache=/npm-cache',
+            '-e', 'npm_config_registry=https://registry.npmmirror.com',
+            '-e', 'npm_config_update_notifier=false',
+            '-e', 'NEXT_TELEMETRY_DISABLED=1',
+            '-e', f'GIT_SHA={commit}',
+            '-e', 'SITE_ENV=beta',
+            '-e', f'SERVER_URL={site_url}',
+            '-e', 'NEXT_PUBLIC_LOCAL_MEDIA=0',
+            '-v', f'{source_dir}:/app',
+            '-v', f'{npm_cache}:/npm-cache',
+            '-v', f'{export_dir}:/export',
+            IMAGE, 'bash', '-eu', '-o', 'pipefail', '-c', build_script,
+        )
+        for expected in ('server.js', 'release.json'):
+            if not (export_dir / expected).is_file():
+                raise RuntimeError('云端源码构建未生成预期产物：' + expected)
+        release.parent.mkdir(parents=True, exist_ok=True)
+        export_dir.rename(release)
+    finally:
+        subprocess.run(['docker', 'rm', '-f', build_container], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def compose(*args):
@@ -157,13 +243,8 @@ def beta_tools(release=None):
     return module
 
 
-def activate(archive, digest, release_id, site_url):
-    checksum = hashlib.sha256()
-    with archive.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            checksum.update(block)
-    if checksum.hexdigest() != digest:
-        raise RuntimeError('运行包校验失败，未切换服务。')
+def activate(archive, digest, release_id, site_url, source=False, commit=None):
+    verify_digest(archive, digest)
     current = BASE / 'current'
     if current.exists() and not current.is_symlink():
         raise RuntimeError('current 不是受管版本链接；不会覆盖现有目录。')
@@ -174,14 +255,19 @@ def activate(archive, digest, release_id, site_url):
     release = BASE / 'releases' / release_id
     if release.exists():
         raise RuntimeError('版本目录已存在；不会覆盖。')
-    release.mkdir(parents=True)
-    unpack(archive, release)
+    if source:
+        build_beta_from_source(archive, release, commit, site_url)
+    else:
+        release.mkdir(parents=True)
+        unpack(archive, release)
     for file in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs', 'release.json'):
         if not (release / file).is_file():
             raise RuntimeError('运行包不完整：' + file)
     manifest = json.loads((release / 'release.json').read_text())
     if manifest.get('environment', 'production') != ENV:
         raise RuntimeError('运行包的构建环境与部署环境不符。')
+    if source and manifest.get('commit') != commit:
+        raise RuntimeError('源码构建产物的提交号与预期不符。')
     setup(site_url)
     if ENV == 'beta':
         tools = beta_tools(release)
@@ -277,10 +363,21 @@ def main():
     parser.add_argument('--release')
     parser.add_argument('--site-url')
     parser.add_argument('--env', choices=ENVIRONMENTS, default='production')
+    parser.add_argument('--source', action='store_true')
+    parser.add_argument('--commit')
     args = parser.parse_args()
     configure(args.env)
     if os.geteuid() != 0:
         raise RuntimeError('云端发布助手需要 sudo 权限。')
+    commit = None
+    if args.source:
+        if args.action != 'deploy':
+            raise ValueError('--source 仅可用于 deploy 操作。')
+        if ENV != 'beta':
+            raise ValueError('仅 Beta 环境支持源码构建部署。')
+        commit = (args.commit or '').strip().lower()
+        if not re.fullmatch(r'[0-9a-f]{40}', commit):
+            raise ValueError('源码构建部署必须提供完整的 40 位 --commit。')
     if args.action == 'deploy':
         if not args.archive or not re.fullmatch(r'[0-9a-f]{64}', args.digest or '') or not re.fullmatch(r'[0-9A-Za-z-]+', args.release or ''):
             raise ValueError('Invalid release arguments')
@@ -290,7 +387,7 @@ def main():
     with (BASE / '.deploy.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.action == 'deploy':
-            activate(args.archive, args.digest, args.release, args.site_url)
+            activate(args.archive, args.digest, args.release, args.site_url, source=args.source, commit=commit)
         else:
             rollback()
 

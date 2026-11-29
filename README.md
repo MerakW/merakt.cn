@@ -321,7 +321,7 @@ Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站
 
 ### GitHub Actions 自动构建与部署
 
-仓库包含 [`.github/workflows/beta-deploy.yml`](.github/workflows/beta-deploy.yml) 工作流：默认在每次向 `main` 分支推送新提交后自动运行，在 GitHub 云端 Runner 完成 Beta 环境变量下的依赖安装、单元测试、部署/快照测试、Linux AMD64 构建与本地 Docker 冒烟预检（含 `X-Robots-Tag: noindex` 与 `/robots.txt` 拦截校验），通过后经 SSH 上传运行包并调用云端 `deploy-target.py` 完成快照刷新与健康检查。如部署失败，云端事务与回滚机制会自动恢复上一组程序和数据，且工作流不会对同一失败提交自动重试。
+仓库包含 [`.github/workflows/beta-deploy.yml`](.github/workflows/beta-deploy.yml) 工作流：默认在每次向 `main` 分支推送新提交后自动运行，在 GitHub 云端 Runner 完成类型检查、Node/Python 单元测试与部署测试，随后导出经过审核的轻量源码归档（`merak-source.tar.xz`）经 SSH 上传至云服务器，并在云服务器隔离、限额的 Linux AMD64 构建容器内安装依赖、编译 Next.js Standalone 产物，再调用云端 `deploy-target.py` 完成快照刷新与健康检查。若配置为 `dry_run` 或尚未配置 SSH Secrets，工作流则直接在 Runner 本地完成完整 Docker 构建与冒烟预检（含 `X-Robots-Tag: noindex` 与 `/robots.txt` 拦截校验），不上传云端。如部署失败，云端事务与回滚机制会自动恢复上一组程序和数据，且工作流不会对同一失败提交自动重试。
 
 如需临时针对其他分支或指定提交部署 Beta，可在 GitHub Actions 页面选择 **Beta Auto Deploy** → **Run workflow**，填写 `ref`（留空则部署所选分支的最新提交），或勾选 `dry_run` 仅运行构建与预检。若需更改默认自动构建分支，可调整工作流文件中 `on.push.branches` 的配置。
 

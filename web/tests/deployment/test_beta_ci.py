@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -181,6 +182,93 @@ class BetaCITests(unittest.TestCase):
             activate_calls = [c for c in calls if c[0] == 'ssh' and 'deploy-target.py' in c[-1]]
             self.assertEqual(len(activate_calls), 1)
             self.assertTrue(calls[-1][-1].startswith('rm -rf /tmp/merak-upload-beta-'))
+
+    def test_upload_and_activate_source_mode_passes_source_and_commit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / 'merak-source.tar.xz'
+            archive.write_bytes(b'xz-bytes')
+            digest = hashlib.sha256(b'xz-bytes').hexdigest()
+            config = beta_ci.parse_ssh_config(self.valid_env)
+            calls = []
+
+            def fake_run(cmd, **kwargs):
+                calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with self.assertRaisesRegex(ValueError, 'Invalid commit'):
+                beta_ci.upload_and_activate(
+                    ROOT, archive, digest, '20261129-120000-abcdef123456-03', config,
+                    retry_delay=0, commit='short', source_mode=True,
+                )
+
+            with patch.object(beta_ci.subprocess, 'run', side_effect=fake_run):
+                beta_ci.upload_and_activate(
+                    ROOT, archive, digest, '20261129-120000-abcdef123456-03', config,
+                    retry_delay=0, commit='a' * 40, source_mode=True,
+                )
+
+            activate_cmd = next(c[-1] for c in calls if c[0] == 'ssh' and 'deploy-target.py' in c[-1])
+            self.assertIn('/usr/bin/python3', activate_cmd)
+            self.assertIn('--source', activate_cmd)
+            self.assertIn(f"--commit {'a' * 40}", activate_cmd)
+            self.assertIn('--env beta', activate_cmd)
+            self.assertIn('--site-url https://beta.merakt.cn', activate_cmd)
+
+    def test_verify_source_runs_node_and_python_checks(self):
+        calls = []
+
+        def fake_run(cmd, cwd=None, check=False, text=False, env=None):
+            calls.append((cmd, cwd, env))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with patch.object(beta_ci.subprocess, 'run', side_effect=fake_run):
+            beta_ci.verify_source(ROOT)
+
+        self.assertEqual(len(calls), 6)
+        self.assertTrue(all(cwd == str(ROOT) for _, cwd, _ in calls))
+        self.assertEqual(calls[0][0][:2], ['npm', 'ci'])
+        self.assertEqual(calls[1][0], ['npm', 'run', 'typecheck'])
+        self.assertEqual(calls[2][0], ['npm', 'test'])
+        self.assertEqual(calls[2][2]['SITE_ENV'], 'production')
+        self.assertEqual(calls[3][0], ['npm', 'run', 'test:flight-worker'])
+        self.assertEqual(calls[3][2]['SITE_ENV'], 'production')
+        self.assertIn('tests/deployment', calls[4][0])
+        self.assertIn('test_beta_*.py', calls[5][0])
+
+    def test_build_source_archive_converts_tar_gz_to_tar_xz_with_digest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            seen = {}
+
+            def fake_package(cmd, check, text, env):
+                seen['cmd'] = cmd
+                seen['env'] = env
+                out = Path(cmd[cmd.index('--output') + 1])
+                gz_path = out / 'merak-source.tar.gz'
+                with tarfile.open(gz_path, 'w:gz') as stream:
+                    for rel, payload, mode in (
+                        ('package.json', b'{"name":"merak"}', 0o644),
+                        ('scripts/run.sh', b'#!/bin/sh\necho ok\n', 0o755),
+                    ):
+                        info = tarfile.TarInfo(rel)
+                        info.size = len(payload)
+                        info.mode = mode
+                        stream.addfile(info, io.BytesIO(payload))
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with patch.object(beta_ci.subprocess, 'run', side_effect=fake_package):
+                archive, archive_digest = beta_ci.build_source_archive(ROOT, root, deploy_mod=deploy)
+
+            self.assertIn('--source-only', seen['cmd'])
+            self.assertEqual(seen['env']['SITE_ENV'], 'beta')
+            self.assertEqual(seen['env']['SERVER_URL'], 'https://beta.merakt.cn')
+            self.assertEqual(archive.name, 'merak-source.tar.xz')
+            self.assertEqual(archive_digest, hashlib.sha256(archive.read_bytes()).hexdigest())
+            self.assertFalse((root / 'source-stage/merak-source.tar.gz').exists())
+            with tarfile.open(archive, 'r:xz') as stream:
+                members = {m.name: m for m in stream.getmembers()}
+                self.assertEqual(stream.extractfile(members['package.json']).read(), b'{"name":"merak"}')
+                self.assertEqual(stat.S_IMODE(members['scripts/run.sh'].mode), 0o755)
 
     def test_smoke_verifies_beta_noindex_and_robots_without_looping(self):
         with tempfile.TemporaryDirectory() as temporary:

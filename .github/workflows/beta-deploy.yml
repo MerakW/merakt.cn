@@ -38,6 +38,13 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'web/package-lock.json'
+
       - name: Run Beta build, verification and deploy
         env:
           BETA_DRY_RUN: ${{ inputs.dry_run }}
