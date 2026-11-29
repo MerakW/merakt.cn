@@ -105,7 +105,7 @@ docker run --rm --platform linux/amd64 \
     python3 -m unittest discover -s tests/deployment
     python3 -m unittest discover -s tests -p "test_beta_*.py"
     npm run build
-    mkdir -p .next/standalone/.next
+    mkdir -p .next/standalone/.next .next/standalone/.data
     cp -R .next/static .next/standalone/.next/static
     cp -R public .next/standalone/public
     node -e "if(process.platform!==\"linux\"||process.arch!==\"x64\")process.exit(1);require(\"sharp\");console.log(\"Linux AMD64 native dependency check passed\")"

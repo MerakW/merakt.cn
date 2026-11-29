@@ -258,6 +258,7 @@ class RefreshTests(unittest.TestCase):
             probe.return_value.returncode = 0
             runtime.migrate(self.candidate, self.beta / 'stage')
         args = command.call_args_list[0].args
+        self.assertTrue((self.candidate / '.data').is_dir())
         self.assertIn('/app/.data:rw,uid=1000,gid=1000,mode=0700', args)
         self.assertIn('MERAK_BACKUP_DIR=/data/refresh-migration-backups', args)
         self.assertIn(f'{self.candidate}:/app:ro', args)

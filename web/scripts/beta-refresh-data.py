@@ -166,6 +166,7 @@ class DockerRuntime:
 
     def migrate(self, release, stage):
         name = 'merak-beta-migrate-' + stage.name.removeprefix('refresh-stage-')
+        safe_path(release / '.data').mkdir(mode=0o755, exist_ok=True)
         try:
             run('docker', 'run', '-d', '--name', name, '--network', 'none', '--init',
                 '--user', '1000:1000', '--memory', '800m', '--workdir', '/app',

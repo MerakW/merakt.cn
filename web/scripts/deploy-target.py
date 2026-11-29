@@ -99,7 +99,7 @@ export DATABASE_URL=file:/app/.data/build.db
 mkdir -p .data
 npm ci --prefer-offline --no-audit --no-fund || npm ci --registry=https://registry.npmjs.org --prefer-offline --no-audit --no-fund
 npm run build
-mkdir -p .next/standalone/.next public
+mkdir -p .next/standalone/.next .next/standalone/.data public
 cp -R .next/static .next/standalone/.next/static
 cp -R public .next/standalone/public
 node -e 'if(process.platform!=="linux"||process.arch!=="x64")process.exit(1);require("sharp");console.log("Linux AMD64 native dependency check passed")'
