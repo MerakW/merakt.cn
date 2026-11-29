@@ -114,10 +114,12 @@ class DeploymentTests(unittest.TestCase):
                 target.activate(src_archive, src_digest, 'beta-bad-sha', 'https://beta.merakt.cn', source=True, commit='abc123')
 
         docker_cmds = []
+        import subprocess as real_subprocess
 
         def fake_run(*args):
             docker_cmds.append(args)
             if args[:2] == ('docker', 'run'):
+                real_subprocess.run(['bash', '-n'], input=args[-1], text=True, check=True)
                 mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
                 export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
                 for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):

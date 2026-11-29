@@ -93,25 +93,24 @@ def build_beta_from_source(archive, release, commit, site_url):
     export_dir = stage / 'export'
     npm_cache = BASE / 'build-cache' / 'npm'
     build_container = f'merak-beta-build-{secrets.token_hex(4)}'
-    build_script = (
-        'export PAYLOAD_SECRET="$(node -e "process.stdout.write(require(\'crypto\').randomBytes(32).toString(\'hex\"))")"\n'
-        'export DATABASE_URL=file:/app/.data/build.db\n'
-        'mkdir -p .data\n'
-        'npm ci --prefer-offline --no-audit --no-fund || '
-        'npm ci --registry=https://registry.npmjs.org --prefer-offline --no-audit --no-fund\n'
-        'npm run build\n'
-        'mkdir -p .next/standalone/.next public\n'
-        'cp -R .next/static .next/standalone/.next/static\n'
-        'cp -R public .next/standalone/public\n'
-        'node -e "if(process.platform!==\'linux\'||process.arch!==\'x64\')process.exit(1);require(\'sharp\');console.log(\'Linux AMD64 native dependency check passed\')"\n'
-        'cp scripts/start-production.mjs scripts/prepare-runtime.mjs .next/standalone/\n'
-        'cp scripts/beta-refresh-data.py scripts/beta-refresh-data.sh scripts/beta-snapshot.py .next/standalone/\n'
-        'cp -R scripts/beta-edge .next/standalone/beta-edge\n'
-        'cp -R scripts/maintenance .next/standalone/maintenance\n'
-        'node --import tsx -e "import(\'./src/migrations/index.ts\').then(({migrations})=>require(\'fs\').writeFileSync(\'.next/standalone/release.json\',JSON.stringify({environment:process.env.SITE_ENV,commit:process.env.GIT_SHA,builtAt:new Date().toISOString(),migrations:migrations.map(m=>m.name)})))"\n'
-        'test -f .next/standalone/server.js\n'
-        'cp -a .next/standalone/. /export/\n'
-    )
+    build_script = """
+export PAYLOAD_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+export DATABASE_URL=file:/app/.data/build.db
+mkdir -p .data
+npm ci --prefer-offline --no-audit --no-fund || npm ci --registry=https://registry.npmjs.org --prefer-offline --no-audit --no-fund
+npm run build
+mkdir -p .next/standalone/.next public
+cp -R .next/static .next/standalone/.next/static
+cp -R public .next/standalone/public
+node -e 'if(process.platform!=="linux"||process.arch!=="x64")process.exit(1);require("sharp");console.log("Linux AMD64 native dependency check passed")'
+cp scripts/start-production.mjs scripts/prepare-runtime.mjs .next/standalone/
+cp scripts/beta-refresh-data.py scripts/beta-refresh-data.sh scripts/beta-snapshot.py .next/standalone/
+cp -R scripts/beta-edge .next/standalone/beta-edge
+cp -R scripts/maintenance .next/standalone/maintenance
+node --import tsx -e 'import("./src/migrations/index.ts").then(({migrations})=>require("fs").writeFileSync(".next/standalone/release.json",JSON.stringify({environment:process.env.SITE_ENV,commit:process.env.GIT_SHA,builtAt:new Date().toISOString(),migrations:migrations.map(m=>m.name)})))'
+test -f .next/standalone/server.js
+cp -a .next/standalone/. /export/
+""".lstrip()
     try:
         stage.mkdir(mode=0o700, parents=True)
         source_dir.mkdir(mode=0o700)
