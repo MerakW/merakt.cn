@@ -4,6 +4,7 @@ import type { Album, Media, Photographer } from '@/payload-types'
 
 export interface GalleryPhoto {
   id: number; src: string; display: string; thumbnail: string; srcSet?: string; width: number; height: number;
+  focalX?: number; focalY?: number;
   photographers?: { id: number; name: string; url?: string; isSelf?: boolean }[];
   exposure?: Media['exposure']; alt: string; caption: string; credit?: string; source?: string; video: boolean;
 }
@@ -21,7 +22,10 @@ export function publicPhoto(value: number | Media | null | undefined, caption?: 
     id: value.id, exposure: value.exposure, src, display: legacy || (display?.filename ? mediaPath(display.filename) : src),
     thumbnail: legacy || (thumbnail?.filename ? mediaPath(thumbnail.filename) : src),
     srcSet: legacy ? undefined : [thumbnail, display].filter(size => size?.filename && size.width).map(size => `${mediaPath(size!.filename!)} ${size!.width}w`).join(', ') || undefined,
-    width: value.width || 1600, height: value.height || 1000, alt: value.alt,
+    width: value.width || 1600, height: value.height || 1000,
+    focalX: typeof value.focalX === 'number' ? value.focalX : undefined,
+    focalY: typeof value.focalY === 'number' ? value.focalY : undefined,
+    alt: value.alt,
     caption: caption || '', credit: credit || value.credit || undefined, source: safeLink(source || value.source), video: value.mimeType?.startsWith('video/') || false,
   }
 }

@@ -1319,6 +1319,17 @@ export interface SiteSetting {
   forzaFerrari?: boolean | null;
   title?: string | null;
   intro?: string | null;
+  /**
+   * Displayed in order on the homepage hero with automatic portrait and landscape framing. Leave empty to fall back to the single hero image or recent Fursuit Friday sets.
+   */
+  heroImages?:
+    | {
+        image: number | Media;
+        album?: (number | null) | Album;
+        orientation?: ('auto' | 'portrait' | 'landscape') | null;
+        id?: string | null;
+      }[]
+    | null;
   heroImage?: (number | null) | Media;
   featuredAlbum?: (number | null) | Album;
   pinnedPosts?: (number | Post)[] | null;
@@ -1362,6 +1373,14 @@ export interface SiteSettingsSelect<T extends boolean = true> {
   forzaFerrari?: T;
   title?: T;
   intro?: T;
+  heroImages?:
+    | T
+    | {
+        image?: T;
+        album?: T;
+        orientation?: T;
+        id?: T;
+      };
   heroImage?: T;
   featuredAlbum?: T;
   pinnedPosts?: T;

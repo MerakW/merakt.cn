@@ -11,14 +11,14 @@ import HomeFlights from '@/components/HomeFlights'
 import SpeedTunnel from '@/components/SpeedTunnel'
 import HomeMotion from '@/components/HomeMotion'
 import HomeGallery from '@/components/HomeGallery'
-import LoadingImage from '@/components/LoadingImage'
+import CoverCarousel from '@/components/CoverCarousel'
 import HomeTicker from '@/components/HomeTicker'
 import FlightCounter from '@/components/FlightCounter'
 import RouteMap from '@/components/RouteMap'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { getGallery } from '@/lib/gallery-server'
-import { publicPhoto } from '@/lib/gallery'
+import { selectHeroSlides } from '@/lib/home-hero'
 import { isFlightPublic, publicFlight, selectFeaturedFlight } from '@/lib/flights/public'
 import { flightSouvenirs } from '@/lib/flights/souvenirs'
 import { airportMap } from '@/lib/flights/airports'
@@ -27,18 +27,20 @@ import { getFlightPageData } from '@/lib/flights/page-data'
 export const dynamic = 'force-dynamic'
 export default async function Home() {
   const payload = await getPayload({ config })
+  const locale = await getLocale()
   const [albums, settings, flights, posts] = await Promise.all([
-    getGallery(await getLocale()), payload.findGlobal({ slug: 'site-settings', depth: 1, overrideAccess: false }),
+    getGallery(locale),
+    payload.findGlobal({ slug: 'site-settings', depth: 2, overrideAccess: false }),
     getFlightPageData(),
     payload.find({ collection: 'posts', limit: 1, depth: 0, overrideAccess: false, sort: '-date' }),
   ])
-  const locale = await getLocale()
   posts.docs = posts.docs.map(post => translatedPost(post, locale))
-  const latest = albums.find(a => !a.photos[0].video)
-  const selectedAlbum = albums.find(a => a.id === (typeof settings.featuredAlbum === 'object' ? settings.featuredAlbum?.id : settings.featuredAlbum))
-  const customHero = publicPhoto(settings.heroImage)
-  const heroAlbum = selectedAlbum || latest
-  const hero = (customHero && !customHero.video ? customHero : null) || heroAlbum?.photos.find(p => !p.video)
+  const heroSlides = selectHeroSlides({
+    settings,
+    albums,
+    locale,
+    fallbackSrc: imageURL('/identity/merak-avatar.webp'),
+  })
   const featured = selectFeaturedFlight(flights.flights)
   const intro = "@i18n:home.intro@"
   const visibleFlights = flights.flights.filter(flight => isFlightPublic(flight)).map(publicFlight)
@@ -48,16 +50,14 @@ export default async function Home() {
   const stats = flightSouvenirs(visibleFlights, airports)
   const recentFlights = [...completed].sort((a,b) => b.date.localeCompare(a.date)).slice(0,4)
   const ticker = ['HGH 30°N 120°E', "@i18n:ui.aviationF1Furry@", `${stats.count} FLIGHTS LOGGED`, `${Math.round(stats.totalKm).toLocaleString('en-US')} KM · EST.`, `${albums.length} FURSUIT FRIDAYS`, "@i18n:ui.alwaysMovingForward@", 'DIGITAL PADDOCK']
-  const latestPhotos = albums.filter(a => !a.photos[0].video && a.photos[0].id !== hero?.id).slice(0, 12)
+  const singleHeroId = heroSlides.length === 1 ? heroSlides[0]?.id : undefined
+  const latestPhotos = albums.filter(a => !a.photos[0].video && (singleHeroId === undefined || a.photos[0].id !== singleHeroId)).slice(0, 12)
   return <Localized><HomeMotion>
     <header className="paddock-cover">
       <SpeedTunnel />
       <div className="cover-coordinate"><span>MERAK / DIGITAL PADDOCK</span><span>HANGZHOU · 30° N / 120° E</span></div>
       <div className="cover-copy"><p className="cover-greeting">{"@i18n:home.greeting@"}</p><p className="cover-intro">{intro}</p><div className="cover-links"><a href="/merak">{"@i18n:home.meet@ "}<span aria-hidden="true"><ArrowIcon direction="up-right" /></span></a><a href="/flights">{"@i18n:home.flights@"}</a></div></div>
-      <figure className="cover-photo">
-        <a href={hero && !settings.heroImage && heroAlbum ? `/fursuitfriday?album=${heroAlbum.slug}` : '/fursuitfriday'} aria-label="@i18n:ui.viewFursuitFridayPhotos@"><LoadingImage src={hero?.display || imageURL('/identity/merak-avatar.webp')} width={hero?.width || 600} height={hero?.height || 600} alt={hero?.alt || "@i18n:ui.meraksBlueAndWhiteFoxCharacter@"} fetchPriority="high" /></a>
-        <figcaption><span>{"@i18n:ui.anotherSideOfMeFursuitFriday@"}</span>{hero?.credit && <span>{"@i18n:ui.photoBy@ "}{hero.credit}</span>}</figcaption>
-      </figure>
+      <CoverCarousel slides={heroSlides} />
       <h1 className="cover-wordmark" aria-label="MERAK.">{Array.from('MERAK.').map((letter,index)=><span aria-hidden="true" key={index} style={{animationDelay:`${index * 65}ms`}}>{letter}</span>)}</h1>
       <a className="cover-scroll" href="#home-content" aria-label="@i18n:ui.scrollDown@">FORMATION LAP <span aria-hidden="true"><ArrowIcon direction="down" /></span></a>
       <HomeTicker items={ticker} />

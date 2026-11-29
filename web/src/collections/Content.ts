@@ -137,6 +137,28 @@ export const SiteSettings: GlobalConfig = {
     { name: 'forzaFerrari', label: "ui.forzaFerrariManualCelebration", type: 'checkbox', defaultValue: false },
     { name: 'title', label: "ui.siteTitle", type: 'text', defaultValue: 'Merak · 数字围场' },
     { name: 'intro', label: "ui.homeIntroduction", type: 'textarea', defaultValue: '住在杭州，喜欢航空、F1 和 Furry。平时会折腾智能家居，也经常给自己挖点新坑。' },
+    {
+      name: 'heroImages',
+      label: 'ui.heroCarouselImages',
+      type: 'array',
+      labels: { singular: 'ui.heroSlide', plural: 'ui.heroSlides' },
+      admin: { description: 'ui.heroCarouselHelp' },
+      fields: [
+        { name: 'image', label: 'ui.heroImage', type: 'upload', relationTo: 'media', required: true },
+        { name: 'album', label: 'ui.linkedAlbum', type: 'relationship', relationTo: 'albums' },
+        {
+          name: 'orientation',
+          label: 'ui.imageOrientation',
+          type: 'select',
+          defaultValue: 'auto',
+          options: [
+            { label: 'ui.orientationAuto', value: 'auto' },
+            { label: 'ui.orientationPortrait', value: 'portrait' },
+            { label: 'ui.orientationLandscape', value: 'landscape' },
+          ],
+        },
+      ],
+    },
     { name: 'heroImage', label: "ui.heroImage", type: 'upload', relationTo: 'media' },
     { name: 'featuredAlbum', label: "ui.featuredAlbum", type: 'relationship', relationTo: 'albums' },
     { name: 'pinnedPosts', label: "ui.homePagePostOrder", type: 'relationship', relationTo: 'posts', hasMany: true },

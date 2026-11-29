@@ -8,6 +8,7 @@ import * as pitGarage from './20261108_120000_pit_garage';
 import * as pitLaneNotify from './20261110_120000_pit_lane_notify';
 import * as pitLogoStatus from './20261112_120000_pit_logo_status';
 import * as featureFlags from './20261113_120000_feature_flags';
+import * as homeHeroCarousel from './20261130_120000_home_hero_carousel';
 import * as migration_20261018_020000_i18n from './20261018_020000_i18n';
 import * as migration_20261002_173728_initial_schema from './20261002_173728_initial_schema';
 import * as migration_20261004_160409_passkeys from './20261004_160409_passkeys';
@@ -88,4 +89,5 @@ export const migrations = [
   { up: pitLogoStatus.up, down: pitLogoStatus.down, name: '20261112_120000_pit_logo_status' },
   { up: photographers.up, down: photographers.down, name: '20261114_120000_photographers' },
   { up: featureFlags.up, down: featureFlags.down, name: '20261113_120000_feature_flags' },
+  { up: homeHeroCarousel.up, down: homeHeroCarousel.down, name: '20261130_120000_home_hero_carousel' },
 ];
