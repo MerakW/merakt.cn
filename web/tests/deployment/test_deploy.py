@@ -106,9 +106,6 @@ class DeploymentTests(unittest.TestCase):
                 stream.addfile(info, io.BytesIO(data))
         src_digest = hashlib.sha256(src_archive.read_bytes()).hexdigest()
 
-        with patch.object(target, 'ENV', 'production'):
-            with self.assertRaisesRegex(ValueError, '仅 Beta'):
-                target.activate(src_archive, src_digest, 'prod-src', 'https://merakt.cn', source=True, commit=commit)
         with patch.object(target, 'ENV', 'beta'):
             with self.assertRaisesRegex(ValueError, '40 位'):
                 target.activate(src_archive, src_digest, 'beta-bad-sha', 'https://beta.merakt.cn', source=True, commit='abc123')
@@ -152,6 +149,72 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('build-cache/npm:/npm-cache', joined)
         self.assertEqual(list(self.base.glob('build-stage-*')), [])
         self.assertTrue((self.base / 'releases/beta-src/server.js').is_file())
+
+    def test_production_source_build_preserves_live_public_assets_and_deploys(self):
+        commit = 'b' * 40
+        src_archive = self.base / 'merak-source-prod.tar.xz'
+        with tarfile.open(src_archive, 'w:xz') as stream:
+            for member_name, data in (
+                ('package.json', b'{"name":"merak"}'),
+                ('package-lock.json', b'{}'),
+                ('next.config.mjs', b'export default {}'),
+                ('src/index.ts', b'export {}'),
+                ('scripts/start-production.mjs', b''),
+            ):
+                info = tarfile.TarInfo(member_name)
+                info.size = len(data)
+                stream.addfile(info, io.BytesIO(data))
+        src_digest = hashlib.sha256(src_archive.read_bytes()).hexdigest()
+
+        with self.assertRaisesRegex(RuntimeError, 'public'):
+            target.activate(src_archive, src_digest, 'prod-no-pub', 'https://merakt.cn', source=True, commit=commit)
+
+        live_public = self.base / 'releases/old/public'
+        (live_public / 'images/card').mkdir(parents=True)
+        (live_public / 'images/card/link').symlink_to('/etc/passwd')
+        with self.assertRaisesRegex(ValueError, 'Unsafe file'):
+            target.activate(src_archive, src_digest, 'prod-sym-pub', 'https://merakt.cn', source=True, commit=commit)
+        (live_public / 'images/card/link').unlink()
+
+        with self.assertRaisesRegex(RuntimeError, 'public'):
+            target.activate(src_archive, src_digest, 'prod-empty-pub', 'https://merakt.cn', source=True, commit=commit)
+
+        (live_public / 'images/card/avatar.webp').write_bytes(b'avatar-bytes')
+        docker_cmds = []
+        staged_public_copied = []
+        import subprocess as real_subprocess
+
+        def fake_run(*args):
+            docker_cmds.append(args)
+            if args[:2] == ('docker', 'run'):
+                real_subprocess.run(['bash', '-n'], input=args[-1], text=True, check=True)
+                mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
+                source_host = Path(next(m for m in mounts if m.endswith(':/app')).split(':', 1)[0])
+                export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
+                staged_public_copied.append((source_host / 'public/images/card/avatar.webp').read_bytes())
+                for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):
+                    (export_host / file_name).write_text('{}')
+                (export_host / 'release.json').write_text(json.dumps({'environment': 'production', 'commit': commit}))
+
+        with (
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup'),
+            patch.object(target, 'run', side_effect=fake_run),
+            patch.object(target.subprocess, 'run'),
+            patch.object(target, 'compose'),
+            patch.object(target, 'healthy', return_value=True),
+        ):
+            target.activate(src_archive, src_digest, 'prod-src', 'https://merakt.cn', source=True, commit=commit)
+
+        self.assertEqual(staged_public_copied, [b'avatar-bytes'])
+        docker_run = next(cmd for cmd in docker_cmds if cmd[:2] == ('docker', 'run'))
+        joined = ' '.join(docker_run)
+        self.assertIn('SITE_ENV=production', joined)
+        self.assertIn('SERVER_URL=https://merakt.cn', joined)
+        self.assertIn(f'GIT_SHA={commit}', joined)
+        self.assertEqual(list(self.base.glob('build-stage-*')), [])
+        self.assertEqual((self.base / 'current').resolve().name, 'prod-src')
+        self.assertEqual(json.loads((self.base / 'last-deploy.json').read_text())['status'], 'healthy')
 
     def test_failed_health_retains_data_and_blocks_next_release(self):
         with patch.object(target, 'setup'), patch.object(target, 'run'), patch.object(target, 'compose') as compose, patch.object(target, 'healthy', return_value=False):

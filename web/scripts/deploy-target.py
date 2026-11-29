@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import tarfile
 import time
@@ -83,16 +84,42 @@ def ensure_image():
         run('docker', 'pull', IMAGE)
 
 
-def build_beta_from_source(archive, release, commit, site_url):
-    if ENV != 'beta':
-        raise ValueError('仅 Beta 环境支持源码构建部署。')
+def copy_regular_tree(source, destination):
+    """Copy ordinary files only; never follow symlinks inside public assets."""
+    if source.is_symlink() or not source.is_dir():
+        raise ValueError('Unsafe file in public assets: ' + str(source))
+    copied = 0
+    destination.mkdir(parents=True, exist_ok=True)
+    for root, dirs, files in os.walk(source, followlinks=False):
+        root_path = Path(root)
+        rel = root_path.relative_to(source)
+        target_dir = destination / rel
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for name in dirs + files:
+            candidate = root_path / name
+            mode = candidate.lstat().st_mode
+            if stat.S_ISLNK(mode) or not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                raise ValueError('Unsafe file in public assets: ' + str(candidate))
+        for name in files:
+            src_file = root_path / name
+            dst_file = target_dir / name
+            shutil.copy2(src_file, dst_file)
+            copied += 1
+    return copied
+
+
+def build_from_source(archive, release, commit, site_url):
+    if ENV not in ENVIRONMENTS:
+        raise ValueError('未知的部署环境：' + str(ENV))
+    validate_site_url(site_url)
     if not re.fullmatch(r'[0-9a-f]{40}', commit or ''):
         raise ValueError('源码构建部署必须提供完整的 40 位 --commit。')
     stage = BASE / f'build-stage-{secrets.token_hex(6)}'
     source_dir = stage / 'source'
     export_dir = stage / 'export'
     npm_cache = BASE / 'build-cache' / 'npm'
-    build_container = f'merak-beta-build-{secrets.token_hex(4)}'
+    build_container = f'merak-{ENV}-build-{secrets.token_hex(4)}'
+    container_started = False
     build_script = """
 export PAYLOAD_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
 export DATABASE_URL=file:/app/.data/build.db
@@ -120,8 +147,17 @@ cp -a .next/standalone/. /export/
         for required in ('package.json', 'package-lock.json', 'next.config.mjs', 'src', 'scripts'):
             if not (source_dir / required).exists():
                 raise RuntimeError('源码构建包缺少必要文件：' + required)
+        if ENV == 'production':
+            current = BASE / 'current'
+            live_public = current / 'public'
+            if not current.is_symlink() or live_public.is_symlink() or not live_public.is_dir():
+                raise RuntimeError('正式站源码构建需要复用当前线上 public 静态素材，但未找到有效的 /opt/merak/current/public。请先通过 ./deploy.sh 完成首次正式发布。')
+            copied = copy_regular_tree(live_public, source_dir / 'public')
+            if copied == 0:
+                raise RuntimeError('正式站源码构建需要复用当前线上 public 静态素材，但未找到有效的 /opt/merak/current/public。请先通过 ./deploy.sh 完成首次正式发布。')
         run('chown', '-R', '1000:1000', str(stage), str(npm_cache))
         ensure_image()
+        container_started = True
         run(
             'docker', 'run', '--rm', '--init', '--name', build_container,
             '--platform', 'linux/amd64',
@@ -134,7 +170,7 @@ cp -a .next/standalone/. /export/
             '-e', 'npm_config_update_notifier=false',
             '-e', 'NEXT_TELEMETRY_DISABLED=1',
             '-e', f'GIT_SHA={commit}',
-            '-e', 'SITE_ENV=beta',
+            '-e', f'SITE_ENV={ENV}',
             '-e', f'SERVER_URL={site_url}',
             '-e', 'NEXT_PUBLIC_LOCAL_MEDIA=0',
             '-v', f'{source_dir}:/app',
@@ -148,8 +184,12 @@ cp -a .next/standalone/. /export/
         release.parent.mkdir(parents=True, exist_ok=True)
         export_dir.rename(release)
     finally:
-        subprocess.run(['docker', 'rm', '-f', build_container], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if container_started:
+            subprocess.run(['docker', 'rm', '-f', build_container], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shutil.rmtree(stage, ignore_errors=True)
+
+
+build_beta_from_source = build_from_source
 
 
 def compose(*args):
@@ -255,7 +295,7 @@ def activate(archive, digest, release_id, site_url, source=False, commit=None):
     if release.exists():
         raise RuntimeError('版本目录已存在；不会覆盖。')
     if source:
-        build_beta_from_source(archive, release, commit, site_url)
+        build_from_source(archive, release, commit, site_url)
     else:
         release.mkdir(parents=True)
         unpack(archive, release)
@@ -372,8 +412,6 @@ def main():
     if args.source:
         if args.action != 'deploy':
             raise ValueError('--source 仅可用于 deploy 操作。')
-        if ENV != 'beta':
-            raise ValueError('仅 Beta 环境支持源码构建部署。')
         commit = (args.commit or '').strip().lower()
         if not re.fullmatch(r'[0-9a-f]{40}', commit):
             raise ValueError('源码构建部署必须提供完整的 40 位 --commit。')

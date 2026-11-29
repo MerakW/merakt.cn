@@ -334,3 +334,17 @@ Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站
 - `BETA_SSH_PORT`（可选）：SSH 端口，未配置时默认 `22`
 
 若自动 `push` 触发时尚未配置这组 Secrets，工作流仍会完成构建、测试与容器冒烟预检，并跳过云端上传。
+
+### GitHub Actions 手动发布正式站
+
+仓库同时包含 [`.github/workflows/prod-deploy.yml`](.github/workflows/prod-deploy.yml) 工作流：**仅支持手动触发（`workflow_dispatch`）**，推送代码不会自动发布正式站。推荐在 Beta 测试站验证通过后，进入 GitHub **Actions → Production Deploy → Run workflow**，可选填入要发布的提交号或分支 `ref`（默认使用 `main` 最新提交），也可勾选 `dry_run` 仅运行预检。
+
+工作流会在 Runner 完成全量校验后导出源码包上传，由云服务器在限额隔离容器内以 `SITE_ENV=production` 构建（自动复用线上现有 `/opt/merak/current/public` 静态素材），随后按原正式站发布流程完成备份、版本切换与健康检查。若当次变更包含新增 COS 素材或新的 `runtime.env` 环境变量，发布前仍需单独补齐。
+
+使用该工作流前，需在 GitHub 仓库 `Settings → Environments → Production` 配置以下 Secrets（建议同时开启 Environment 的 **Required reviewers** 审批保护，防止误操作）：
+
+- `PROD_SSH_HOST`：云服务器主机名或 IPv4 地址
+- `PROD_SSH_USER`：具备 `/opt/merak` 正式发布 sudo 权限的专用部署用户名
+- `PROD_SSH_KEY`：专用正式站部署 SSH 私钥
+- `PROD_SSH_KNOWN_HOSTS`：云服务器 SSH 公钥指纹记录
+- `PROD_SSH_PORT`（可选）：SSH 端口，未配置时默认 `22`
