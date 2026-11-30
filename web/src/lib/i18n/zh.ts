@@ -1555,7 +1555,20 @@ export const chinese = {
   "garage.admin.inviteHelp": "给对方发一封 72 小时内有效的设置密码链接（需已通过且允许登录）。也可用于帮对方重置密码。",
   "garage.admin.passwordSetAt": "密码设置于",
   "garage.admin.lastLoginAt": "最近登录",
-  "pitLane.link.title": "复制 Merak 的友链信息"
+  "pitLane.link.title": "复制 Merak 的友链信息",
+  "standby.commandLabel": "Paddock Standby",
+  "standby.commandHint": "围场待机屏保",
+  "standby.inPitLead": "暂歇维修区，随时回到赛道。",
+  "standby.blueFlagLead": "先靠边跑个慢圈，随时回来加速。",
+  "standby.utcTime": "UTC",
+  "standby.latestRadio": "TEAM RADIO",
+  "standby.latestFlight": "LATEST FLIGHT",
+  "standby.switchScene": "切换画面",
+  "standby.exit": "退出",
+  "standby.previewTitle": "待机预览",
+  "standby.replayIntro": "重播入场",
+  "standby.testExit": "演练退场",
+  "standby.backToSite": "返回主站"
 }
 
 export type MessageKey = keyof typeof chinese

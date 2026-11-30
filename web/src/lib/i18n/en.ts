@@ -1558,5 +1558,18 @@ export const english: Record<MessageKey, string> = {
   "garage.admin.inviteHelp": "Mails a set-password link valid for 72 hours (card must be approved and sign-in allowed). Also works as a password reset.",
   "garage.admin.passwordSetAt": "Password set",
   "garage.admin.lastLoginAt": "Last sign-in",
-  "pitLane.link.title": "Copy Merak's link details"
+  "pitLane.link.title": "Copy Merak's link details",
+  "standby.commandLabel": "Paddock Standby",
+  "standby.commandHint": "Paddock standby",
+  "standby.inPitLead": "Parked in the pit lane — standing by.",
+  "standby.blueFlagLead": "Taking a cooldown lap — ready when you are.",
+  "standby.utcTime": "UTC",
+  "standby.latestRadio": "TEAM RADIO",
+  "standby.latestFlight": "LATEST FLIGHT",
+  "standby.switchScene": "Switch scene",
+  "standby.exit": "Exit",
+  "standby.previewTitle": "Standby Preview",
+  "standby.replayIntro": "Replay intro",
+  "standby.testExit": "Test exit",
+  "standby.backToSite": "Back to site"
 }

@@ -12,6 +12,7 @@ import { getFlightPageData } from '@/lib/flights/page-data'
 import { isFlightPublic } from '@/lib/flights/public'
 import TeamRadio from '@/components/TeamRadio'
 import RaceControl from '@/components/RaceControl'
+import PaddockStandby from '@/components/PaddockStandby'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import ArrowIcon from '@/components/ArrowIcon'
@@ -38,6 +39,7 @@ import './fursuit-friday.css'
 import './pit-lane.css'
 import './site-nav-mobile.css'
 import './beta.css'
+import './standby.css'
 
 const barlow = localFont({ src: [
   { path: '../../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2', weight: '500' },
@@ -65,6 +67,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const [settings, notes, pitLane] = await Promise.all([payload.findGlobal({ slug: 'site-settings', overrideAccess: false, depth: 0 }), payload.find({ collection:'notes',limit:1,sort:'-date',depth:0,overrideAccess:false }), getPitLane(payload)])
   const flightData = await getFlightPageData()
   const latestFlight = flightData.flights.filter(f=>isFlightPublic(f)&&f.state==='completed').sort((a,b)=>b.date.localeCompare(a.date))[0]
+  const latestNote = translatedNote(notes.docs[0], locale)
+  const standbyFlight = latestFlight ? { number: latestFlight.flightNumber || '', from: latestFlight.from, to: latestFlight.to, date: latestFlight.date, aircraft: latestFlight.aircraftCode || latestFlight.aircraft || undefined } : undefined
+  const standbyNote = latestNote ? { text: latestNote.text, date: latestNote.date } : undefined
   const commit = process.env.NEXT_PUBLIC_COMMIT_SHA || ''
   return <html className={`${barlow.variable} ${plex.variable}`} lang={locale} suppressHydrationWarning><head><style>{arrivalBootCSS}</style><script dangerouslySetInnerHTML={{__html:arrivalBootScript}}/><link rel="preload" href={imageURL('/fonts/Formula1-Black.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><link rel="preload" href={imageURL('/fonts/Formula1-Regular.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><style>{formula1FontFaces}</style><script dangerouslySetInnerHTML={{__html:`try{var t=sessionStorage.getItem('merak-visit-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.telemetry=String(sessionStorage.getItem('merak-telemetry')==='true');sessionStorage.removeItem('merak-cockpit');if(sessionStorage.getItem('merak-flight-deck')==='1'){document.documentElement.dataset.cockpit='flight';document.documentElement.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}`}} /></head><body><BetaBanner /><SiteArrival /><LocaleProvider locale={locale}><Localized>
     <a className="skip-link" href="#main">{"@i18n:site.skipToContent@"}</a>
@@ -72,7 +77,8 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <FlightDeck />
     <main className="site-main" id="main" tabIndex={-1}>{children}</main>
     <TowerControl latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} />
-    <TeamRadio note={translatedNote(notes.docs[0], locale)} />
+    <TeamRadio note={latestNote} />
+    <PaddockStandby latestFlight={standbyFlight} latestNote={standbyNote} />
     <footer className="site-footer">
       <div className="footer-identity"><strong>MERAK.</strong><span>{"@i18n:site.motto@"}</span><a className="footer-revision" href="https://github.com/MerakW/merakt.cn"><span className="footer-repo"><img src={imageURL('/images/card/github.svg')} width="13" height="13" alt="" />GitHub</span><span className="footer-build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h6m8 0h6"/><circle cx="12" cy="12" r="4"/></svg>BUILD / {commit ? commit.slice(0,7).toUpperCase() : 'LOCAL'}</span></a></div>
       <div className="footer-links">

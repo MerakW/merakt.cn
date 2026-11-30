@@ -1,0 +1,468 @@
+@font-face{
+  font-family:"Archivo MERAK";
+  src:url("./fonts/Archivo-Merak.woff2") format("woff2");
+  font-weight:100 900;
+  font-stretch:62% 125%;
+  font-display:swap;
+}
+
+.paddock-standby{
+  --standby-pad-x:clamp(20px,4.5vw,60px);
+  --standby-pad-y:clamp(20px,3.2vw,38px);
+  --standby-cobalt:#245eff;
+  --standby-cobalt-bright:#6f9dff;
+  --standby-ease:cubic-bezier(.22,1,.36,1);
+  position:fixed;
+  inset:0;
+  z-index:115;
+  display:grid;
+  grid-template-rows:auto 1fr auto;
+  gap:24px;
+  padding:var(--standby-pad-y) var(--standby-pad-x);
+  background:#10151b;
+  color:#f4f7fc;
+  overflow:hidden;
+  isolation:isolate;
+  user-select:none;
+  opacity:1;
+  animation:standby-veil-in .28s ease-out both;
+  transition:opacity .34s var(--standby-ease);
+}
+@keyframes standby-veil-in{
+  from{opacity:0}
+  to{opacity:1}
+}
+.paddock-standby.is-preview{
+  animation:none;
+  padding-top:clamp(82px,9vh,98px);
+}
+.paddock-standby.is-fading{
+  opacity:0;
+  pointer-events:none;
+}
+.paddock-standby.is-closing{
+  pointer-events:none;
+}
+
+/* CSS halftone fallbacks when WebGL is unavailable or initializing */
+.standby-backdrop{
+  position:absolute;
+  inset:0;
+  z-index:-2;
+  pointer-events:none;
+  background:#10151b;
+}
+.paddock-standby[data-scene="in-pit"] .standby-backdrop{
+  background:
+    radial-gradient(circle,rgba(36,94,255,.32) 1.2px,transparent 1.65px) 0 0/7px 7px,
+    linear-gradient(90deg,#10151b 0 44%,#142f78 78%,#245eff 100%);
+}
+.paddock-standby[data-scene="blue-flag"] .standby-backdrop{
+  background:
+    radial-gradient(circle,rgba(10,24,68,.42) 1.2px,transparent 1.65px) 0 0/7px 7px,
+    linear-gradient(125deg,#0f2a70 0%,#245eff 54%,#0d225c 100%);
+}
+.standby-backdrop:has(canvas[data-ready="true"]){
+  background:#10151b;
+}
+.standby-canvas{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+}
+
+/* Edge vignette matching IN PIT broadcast slate; gentle radial lift for full-bleed BLUE FLAG */
+.standby-scrim{
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(180deg,rgba(6,10,18,.34),transparent 20%,transparent 80%,rgba(6,10,18,.44));
+}
+.paddock-standby[data-scene="blue-flag"] .standby-scrim{
+  background:
+    linear-gradient(180deg,rgba(6,10,18,.42) 0%,transparent 24%,transparent 68%,rgba(6,10,18,.56) 100%),
+    radial-gradient(ellipse at 18% 58%,rgba(6,10,18,.48) 0%,transparent 62%);
+}
+
+/* Recovery-page Archivo MERAK mark + splash */
+.standby-mark{
+  font-family:"Archivo MERAK",sans-serif;
+  display:block;
+  font-weight:900;
+  font-stretch:125%;
+  font-size:26px;
+  line-height:1;
+  letter-spacing:-.01em;
+  transform:skewX(-12deg);
+  white-space:nowrap;
+  color:#fff;
+}
+.standby-splash{
+  position:fixed;
+  left:50%;
+  top:50%;
+  z-index:6;
+  margin:0;
+  pointer-events:none;
+  transform:translate(-50%,-50%);
+  transform-origin:center;
+  opacity:0;
+  white-space:nowrap;
+}
+.standby-splash .standby-mark{
+  font-size:clamp(56px,10vw,150px);
+}
+.standby-bug{
+  margin-left:auto;
+  transition:opacity .12s ease;
+}
+.paddock-standby[data-intro="true"] .standby-bug{
+  opacity:0;
+}
+
+/* Entrance & exit choreography */
+.standby-rise{
+  opacity:0;
+  transform:translateY(14px);
+  transition:opacity .6s var(--standby-ease),transform .8s var(--standby-ease);
+  transition-delay:calc(var(--d,0) * 1ms);
+}
+.paddock-standby.is-ready .standby-rise{
+  opacity:1;
+  transform:none;
+}
+.paddock-standby.is-closing .standby-rise{
+  opacity:0;
+  transform:translateY(-10px);
+  transition:opacity .24s ease,transform .28s cubic-bezier(.4,0,1,1);
+  transition-delay:0ms;
+}
+
+/* Speed stripes for exit wipe (honoring IN PIT pit-exit choreography) */
+.standby-clock-wrap{
+  position:relative;
+}
+.standby-stripes{
+  position:absolute;
+  left:calc(-1 * var(--standby-pad-x));
+  top:50%;
+  width:100vw;
+  height:0;
+  z-index:1;
+  pointer-events:none;
+}
+.standby-stripes i{
+  position:absolute;
+  left:0;
+  width:100%;
+  background:var(--standby-cobalt);
+  transform:scaleX(0);
+  transform-origin:left;
+}
+.standby-stripes i:nth-child(1){
+  height:52px;
+  top:-32px;
+}
+.standby-stripes i:nth-child(2){
+  height:8px;
+  top:26px;
+}
+.paddock-standby.is-closing .standby-stripes i{
+  animation:standby-stripe .72s cubic-bezier(.6,0,.2,1) .1s forwards;
+}
+.paddock-standby.is-closing .standby-stripes i:nth-child(2){
+  animation-delay:.16s;
+}
+@keyframes standby-stripe{
+  0%{transform:scaleX(0);transform-origin:left}
+  44%{transform:scaleX(1);transform-origin:left}
+  56%{transform:scaleX(1);transform-origin:right}
+  100%{transform:scaleX(0);transform-origin:right}
+}
+
+/* Top bar mirroring recovery pages: track pill left, MERAK bug right */
+.standby-top{
+  position:relative;
+  z-index:3;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  min-height:44px;
+}
+.standby-track-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:5px 11px;
+  border:1px solid rgba(244,247,252,.2);
+  border-radius:999px;
+  background:rgba(16,21,27,.46);
+  backdrop-filter:blur(8px);
+  font:10px/1.2 var(--mono);
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  color:#f4f7fc;
+}
+.standby-track-pill i{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--standby-cobalt-bright);
+  box-shadow:0 0 0 0 rgba(111,157,255,.55);
+  animation:standby-pulse 2.4s ease-out infinite;
+}
+@keyframes standby-pulse{
+  0%{box-shadow:0 0 0 0 rgba(111,157,255,.55)}
+  70%,100%{box-shadow:0 0 0 8px rgba(111,157,255,0)}
+}
+
+/* Main editorial hero */
+.standby-hero{
+  position:relative;
+  z-index:2;
+  align-self:center;
+  max-width:min(640px,56vw);
+  display:grid;
+  gap:18px;
+}
+.standby-headline{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:0;
+  font:900 18px/1 Formula1,var(--display);
+  letter-spacing:.04em;
+  color:#f4f7fc;
+}
+.standby-headline::before{
+  content:"";
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--standby-cobalt-bright);
+}
+.standby-clock{
+  margin:0;
+  font:900 clamp(54px,8.4vw,116px)/.88 Formula1,var(--display);
+  letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;
+  color:#f4f7fc;
+  text-shadow:0 4px 28px rgba(6,10,18,.4);
+}
+.standby-lead{
+  margin:-4px 0 0;
+  font:500 clamp(15px,1.35vw,18px)/1.45 var(--body);
+  color:rgba(244,247,252,.86);
+  letter-spacing:.01em;
+}
+.standby-clock-meta{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 18px;
+  font:11px/1.3 var(--mono);
+  letter-spacing:.08em;
+  color:rgba(244,247,252,.72);
+  font-variant-numeric:tabular-nums;
+}
+
+/* Lean 1+3 timing strip (border-left bars, max 2 items) */
+.standby-timing{
+  display:flex;
+  flex-wrap:wrap;
+  gap:16px 0;
+  margin:6px 0 0;
+  padding:0;
+  list-style:none;
+}
+.standby-timing li{
+  display:grid;
+  gap:4px;
+  padding:2px 26px 2px 14px;
+  border-left:3px solid var(--standby-cobalt);
+  min-width:0;
+}
+.standby-timing li+li{
+  border-left-color:rgba(244,247,252,.24);
+}
+.standby-timing span{
+  font:10px/1.2 var(--mono);
+  letter-spacing:.11em;
+  color:rgba(244,247,252,.6);
+}
+.standby-timing strong{
+  font:600 17px/1.25 var(--display);
+  letter-spacing:.02em;
+  color:#f4f7fc;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  max-width:30ch;
+}
+.standby-timing small{
+  font:11px/1.2 var(--mono);
+  letter-spacing:.05em;
+  color:rgba(244,247,252,.64);
+  font-variant-numeric:tabular-nums;
+}
+
+/* Bottom bar */
+.standby-foot{
+  position:relative;
+  z-index:3;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+}
+.standby-scene-switch{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:3px;
+  border:1px solid rgba(244,247,252,.2);
+  border-radius:999px;
+  background:rgba(16,21,27,.56);
+  backdrop-filter:blur(10px);
+}
+.standby-scene-switch button{
+  border:0;
+  background:transparent;
+  color:rgba(244,247,252,.72);
+  padding:6px 12px;
+  border-radius:999px;
+  font:10px/1 var(--mono);
+  letter-spacing:.1em;
+  cursor:pointer;
+  transition:background .18s,color .18s;
+}
+.standby-scene-switch button:hover{
+  color:#f4f7fc;
+}
+.standby-scene-switch button[aria-pressed="true"]{
+  background:#f4f7fc;
+  color:#10151b;
+}
+
+.standby-exit-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin-left:auto;
+  padding:8px 14px;
+  border:1px solid rgba(244,247,252,.26);
+  border-radius:999px;
+  background:rgba(16,21,27,.58);
+  backdrop-filter:blur(10px);
+  color:#f4f7fc;
+  font:10px/1 var(--mono);
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  cursor:pointer;
+  transition:border-color .18s,background .18s;
+}
+.standby-exit-btn:hover{
+  border-color:#f4f7fc;
+  background:rgba(16,21,27,.84);
+}
+.standby-exit-btn kbd{
+  padding:2px 5px;
+  border:1px solid rgba(244,247,252,.28);
+  border-radius:3px;
+  font:9px/1 var(--mono);
+  opacity:.85;
+}
+
+/* Local preview dock on /design/standby */
+.standby-preview-dock{
+  position:fixed;
+  left:50%;
+  top:14px;
+  transform:translateX(-50%);
+  z-index:120;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:6px;
+  max-width:calc(100vw - 24px);
+  padding:6px 10px;
+  border:1px solid rgba(244,247,252,.22);
+  border-radius:12px;
+  background:rgba(10,16,28,.82);
+  backdrop-filter:blur(14px);
+  box-shadow:0 16px 40px rgba(0,0,0,.42);
+  color:#f4f7fc;
+}
+.standby-preview-group{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:3px;
+  border-radius:8px;
+  background:rgba(255,255,255,.06);
+}
+.standby-preview-dock button,
+.standby-preview-dock a{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6px 10px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:rgba(244,247,252,.82);
+  font:11px/1.1 var(--mono);
+  letter-spacing:.06em;
+  text-decoration:none;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:background .16s,color .16s;
+}
+.standby-preview-dock button:hover,
+.standby-preview-dock a:hover{
+  color:#fff;
+  background:rgba(255,255,255,.11);
+}
+.standby-preview-dock button[aria-pressed="true"]{
+  background:#f4f7fc;
+  color:#10151b;
+}
+
+@media (max-width: 900px){
+  .standby-hero{
+    max-width:none;
+  }
+}
+
+@media (max-width: 720px){
+  .paddock-standby.is-preview{
+    padding-top:132px;
+  }
+  .standby-mark{
+    font-size:22px;
+  }
+  .standby-timing{
+    flex-direction:column;
+    gap:12px;
+  }
+  .standby-timing strong{
+    max-width:100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .paddock-standby,
+  .standby-rise,
+  .standby-track-pill i,
+  .paddock-standby.is-closing .standby-stripes i{
+    animation:none;
+    transition:none;
+  }
+}

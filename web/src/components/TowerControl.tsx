@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { copyFrequency, setFlightDeck, setTheme, setTelemetry as toggleTelemetry } from '@/lib/cockpit'
 import { PIT_BOX_EVENT, type TowerBox } from '@/lib/pit-lane'
 import { raceStatusTable, raceView } from '@/lib/pit-race'
+import { STANDBY_OPEN_EVENT } from '@/lib/standby'
 /** Marks preformatted transcript rows (timing table) that must not wrap or be translated. */
 const TABLE_ROW = '\u2063'
 export default function TowerControl({latestFlight,pitLane=[]}:{latestFlight?:{id:number|string;number:string};pitLane?:TowerBox[]}) {
@@ -49,6 +50,7 @@ export default function TowerControl({latestFlight,pitLane=[]}:{latestFlight?:{i
   {id:'cockpit.exit',label:'Exit Cockpit / Normal Theme',hint:"@i18n:ui.leaveCockpitAndRestoreYourPreviousTheme@",run:()=>setFlightDeck(false)},
   {id:'telemetry',label:'Toggle Telemetry',hint:"@i18n:ui.engineerViewT@",run:()=>toggleTelemetry(!telemetry)},
   {id:'box',label:'Trigger Box Box / Pit Stop',hint:"@i18n:ui.pitStopFor8Seconds@",run:pitStop},
+  {id:'standby',label:'Paddock Standby',hint:"@i18n:standby.commandHint@",run:()=>{setTimeout(()=>window.dispatchEvent(new CustomEvent(STANDBY_OPEN_EVENT)),200)}},
   {id:'lights-out',label:'Lights Out',hint:"@i18n:ui.fiveLightReactionChallenge@",run:()=>router.push('/pit-wall#lights-title')},
   {id:'contact',label:'Ping Merak',hint:"@i18n:ui.copyQqContact@",run:()=>void copyFrequency()},
  {id:'pit --status',label:'Pit Lane Timing Tower',hint:"@i18n:pitLane.tower.status@",run:():string[]=>raceStatusTable(raceView(pitLane.map(({tla,state,tyre})=>({tla,state,tyre})),Date.now()),Object.fromEntries([['MRK','Merak · 数字围场'],...pitLane.map(box=>[box.tla,box.name])])).map(line=>TABLE_ROW+line)},
@@ -62,7 +64,7 @@ export default function TowerControl({latestFlight,pitLane=[]}:{latestFlight?:{i
  function execute(command: typeof commands[number]){
   const output=command.run()
   setHistory(lines=>[...lines,`merak@hgh:~$ ${command.id}`,...(Array.isArray(output)?output:[`[OK] ${command.label}`])].slice(-(Array.isArray(output)?Math.max(12,output.length+4):11)));setQuery('');setPicked(0)
-  if(command.id==='box')close()
+  if(command.id==='box'||command.id==='standby')close()
  }
  useEffect(()=>{if(transcript.current)transcript.current.scrollTop=transcript.current.scrollHeight},[history])
  useEffect(()=>{
