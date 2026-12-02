@@ -14,6 +14,7 @@ import TeamRadio from '@/components/TeamRadio'
 import RaceControl from '@/components/RaceControl'
 import PaddockStandby from '@/components/PaddockStandby'
 import { getPayload } from 'payload'
+import { headers } from 'next/headers'
 import config from '@payload-config'
 import ArrowIcon from '@/components/ArrowIcon'
 import { imageURL } from '@/lib/assets'
@@ -40,6 +41,7 @@ import './pit-lane.css'
 import './site-nav-mobile.css'
 import './beta.css'
 import './standby.css'
+import './tower-terminal.css'
 
 const barlow = localFont({ src: [
   { path: '../../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2', weight: '500' },
@@ -64,19 +66,51 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale()
   const payload = await getPayload({ config })
-  const [settings, notes, pitLane] = await Promise.all([payload.findGlobal({ slug: 'site-settings', overrideAccess: false, depth: 0 }), payload.find({ collection:'notes',limit:1,sort:'-date',depth:0,overrideAccess:false }), getPitLane(payload)])
+  const requestHeaders = await headers()
+  const { user } = await payload.auth({ headers: requestHeaders }).catch(() => ({ user: null }))
+  const [settings, notes, pitLane, adminCounts] = await Promise.all([
+    payload.findGlobal({ slug: 'site-settings', overrideAccess: false, depth: 0 }),
+    payload.find({ collection:'notes',limit:1,sort:'-date',depth:0,overrideAccess:false }),
+    getPitLane(payload),
+    user
+      ? Promise.all([
+          payload.count({ collection: 'posts', overrideAccess: false, user }),
+          payload.count({ collection: 'albums', overrideAccess: false, user }),
+          payload.count({ collection: 'media', overrideAccess: false, user }),
+          payload.count({ collection: 'flights', overrideAccess: false, user }),
+          payload.count({ collection: 'checkins', where: { status: { equals: 'pending' } }, overrideAccess: false, user }),
+        ])
+      : Promise.resolve(null),
+  ])
+  const adminStats = adminCounts
+    ? {
+        posts: adminCounts[0].totalDocs,
+        albums: adminCounts[1].totalDocs,
+        media: adminCounts[2].totalDocs,
+        flights: adminCounts[3].totalDocs,
+        pendingCheckins: adminCounts[4].totalDocs,
+      }
+    : undefined
   const flightData = await getFlightPageData()
-  const latestFlight = flightData.flights.filter(f=>isFlightPublic(f)&&f.state==='completed').sort((a,b)=>b.date.localeCompare(a.date))[0]
+  const completedFlights = flightData.flights.filter(f=>isFlightPublic(f)&&f.state==='completed')
+  const latestFlight = completedFlights.sort((a,b)=>b.date.localeCompare(a.date))[0]
   const latestNote = translatedNote(notes.docs[0], locale)
   const standbyFlight = latestFlight ? { number: latestFlight.flightNumber || '', from: latestFlight.from, to: latestFlight.to, date: latestFlight.date, aircraft: latestFlight.aircraftCode || latestFlight.aircraft || undefined } : undefined
   const standbyNote = latestNote ? { text: latestNote.text, date: latestNote.date } : undefined
   const commit = process.env.NEXT_PUBLIC_COMMIT_SHA || ''
+  const towerSiteMeta = {
+    flightCount: completedFlights.length,
+    commit: commit ? commit.slice(0,7).toUpperCase() : 'LOCAL',
+    latestRoute: latestFlight ? `${latestFlight.from} -> ${latestFlight.to}` : undefined,
+    latestFlightNumber: latestFlight?.flightNumber || undefined,
+    latestNote: standbyNote,
+  }
   return <html className={`${barlow.variable} ${plex.variable}`} lang={locale} suppressHydrationWarning><head><style>{arrivalBootCSS}</style><script dangerouslySetInnerHTML={{__html:arrivalBootScript}}/><link rel="preload" href={imageURL('/fonts/Formula1-Black.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><link rel="preload" href={imageURL('/fonts/Formula1-Regular.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><style>{formula1FontFaces}</style><script dangerouslySetInnerHTML={{__html:`try{var t=sessionStorage.getItem('merak-visit-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.telemetry=String(sessionStorage.getItem('merak-telemetry')==='true');sessionStorage.removeItem('merak-cockpit');if(sessionStorage.getItem('merak-flight-deck')==='1'){document.documentElement.dataset.cockpit='flight';document.documentElement.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}`}} /></head><body><BetaBanner /><SiteArrival /><LocaleProvider locale={locale}><Localized>
     <a className="skip-link" href="#main">{"@i18n:site.skipToContent@"}</a>
     <header className="site-nav"><a className="brand" href="/" aria-label="@i18n:site.homeLabel@"><span className="brand-wings" aria-hidden="true">//</span><span className="brand-word">MERAK</span><span className="brand-caption">DIGITAL<br />PADDOCK</span></a><SiteNav /><div className="nav-tools"><RaceControl mode={settings.trackMode} forza={settings.forzaFerrari} /><ThemeControl /><LanguageControl adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} /></div></header>
     <FlightDeck />
     <main className="site-main" id="main" tabIndex={-1}>{children}</main>
-    <TowerControl latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} />
+    <TowerControl latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} siteMeta={towerSiteMeta} isAdmin={Boolean(user)} adminStats={adminStats} />
     <TeamRadio note={latestNote} />
     <PaddockStandby latestFlight={standbyFlight} latestNote={standbyNote} />
     <footer className="site-footer">

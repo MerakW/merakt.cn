@@ -69,8 +69,8 @@ export default function FlightBoard({ flights, featured, airports, preview = fal
       </div>
       <div className="spotlight-aircraft"><AircraftPortrait flight={spotlight} animate /></div>
       <div className="departure-bottomline">
-        <div><span>{departure?.label} {" @i18n:ui.local@"}</span><strong>{departure?.clock}</strong></div>
-        <div><span>{arrival?.label} {" @i18n:ui.local@"}</span><strong className={arrivalDelayMinutes(spotlight) > 0 && arrival?.label === '实际到达' ? 'arrival-time-delayed' : undefined}>{arrival?.clock}{arrivalDelayMinutes(spotlight) > 0 && arrival?.label === '实际到达' && <small>（+{arrivalDelayMinutes(spotlight)}min）</small>}</strong></div>
+        <div><span>{departure?.label}</span><strong>{departure?.clock}</strong></div>
+        <div><span>{arrival?.label}</span><strong className={arrivalDelayMinutes(spotlight) > 0 && arrival?.label === '实际到达' ? 'arrival-time-delayed' : undefined}>{arrival?.clock}{arrivalDelayMinutes(spotlight) > 0 && arrival?.label === '实际到达' && <small>（+{arrivalDelayMinutes(spotlight)}min）</small>}</strong></div>
         <span className="board-stamp">{featured.kind === 'upcoming' ? 'NEXT DEPARTURE' : 'LANDED & LOGGED'}<i aria-hidden="true"><ArrowIcon direction="up-right" /></i></span>
       </div>
       </div>
@@ -81,9 +81,7 @@ export default function FlightBoard({ flights, featured, airports, preview = fal
       </aside>
     </section> : <section className="departure-board empty-board"><p className="kicker">DEPARTURES / ARRIVALS</p><h2>{"@i18n:ui.noPublicFlightsYet@"}</h2><p>{"@i18n:ui.flightsWillAppearHereOnceTheyAreReady@"}</p></section>}
 
-    <div className="flight-caption"><span>{"@i18n:ui.allTimesAreLocalToEachAirport@"}</span><span>{"@i18n:ui.personalRecordsNotLiveFlightInformation@"}</span></div>
-
-    {souvenirs.count > 0 && <FlightCounter km={souvenirs.totalKm} flights={souvenirs.count} airports={souvenirs.airports.length} airlines={souvenirs.airlineCount} distanceCount={souvenirs.distanceCount} />}
+    {souvenirs.count > 0 && <FlightCounter km={souvenirs.totalKm} flights={souvenirs.count} airports={souvenirs.airports.length} airlines={souvenirs.airlineCount} />}
 
     <FlightSouvenirs souvenirs={souvenirs} airportName={airportName} open={f => archiveRef.current?.open(f)} filterRoute={route => archiveRef.current?.filterRoute(route)} />
 

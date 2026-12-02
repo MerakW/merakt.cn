@@ -47,7 +47,7 @@ export default function HomeFlights({ featured, recent, airports, children }: {
         <FlightNumber flight={flight} /><span className="home-departure-aircraft"><AircraftLabel aircraft={flight.aircraft}/><small>{flight.registration}</small></span>
         <span className="home-departure-status">{flight.state === 'completed' ? "@i18n:ui.arrived@" : "@i18n:flightStatus.planned@"}<ArrowIcon direction="up-right" /></span>
       </button>
-      <p className="home-departure-note">{"@i18n:ui.personalFlightLogAirportLocalTimes@"}<span>{"@i18n:ui.selectToViewFlightDetails@"}</span></p>
+      <p className="home-departure-note"><span>{"@i18n:ui.selectToViewFlightDetails@"}</span></p>
     </div>}
     {children}
     {recent.length > 0 && <div className="home-recent-flights home-departures-board" aria-label="@i18n:ui.recentlyCompletedFlights@">
@@ -60,7 +60,7 @@ export default function HomeFlights({ featured, recent, airports, children }: {
         <span className="home-recent-aircraft"><AircraftLabel aircraft={flight.aircraft}/></span>
         <span className="home-board-state"><span>{"@i18n:ui.arrived@"}</span><small>LANDED <ArrowIcon direction="up-right" /></small></span>
       </button>)}
-      <p className="home-board-note">{"@i18n:ui.airportLocalTimesPersonalFlightLog@"}<span>{"@i18n:ui.selectAFlightForDetails@ "}<ArrowIcon direction="up-right" /></span></p>
+      <p className="home-board-note"><span>{"@i18n:ui.selectAFlightForDetails@ "}<ArrowIcon direction="up-right" /></span></p>
     </div>}
     <dialog ref={dialog} className="home-flight-dialog" aria-label="@i18n:ui.flightDetails@" onClose={() => setSelected(null)} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.currentTarget.close() } }}>
       <header><span>{"@i18n:ui.flightDetails2@"}</span><button autoFocus onClick={() => dialog.current?.close()} aria-label="@i18n:ui.closeFlightDetails@">{"@i18n:common.close@ "}<span aria-hidden="true">×</span></button></header>

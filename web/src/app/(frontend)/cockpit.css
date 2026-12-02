@@ -108,20 +108,9 @@ html[data-cockpit=flight] .departure-board :is(.airport-heading>span,.departure-
 @keyframes pit-card-in{from{opacity:0;transform:translateX(-36px)}to{opacity:1;transform:translateX(0)}}
 @keyframes pit-card-out{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(-36px)}}
 @media(prefers-reduced-motion:reduce){.pit-stop-timing,.pit-stop-timing[data-closing=true]{animation:none}}
-.tower-dialog[open]{animation:tower-open .22s cubic-bezier(.22,1,.36,1) both}
-.tower-dialog[data-closing=true]{animation:tower-close .18s cubic-bezier(.4,0,1,1) both}
-.tower-dialog[open]::backdrop{animation:tower-backdrop-in .22s ease-out both}
-.tower-dialog[data-closing=true]::backdrop{animation:tower-backdrop-out .18s ease-in both}
-.tower-log-line{display:block;white-space:pre-wrap;animation:tower-line-in .2s ease-out both}
 .tower-history{scrollbar-width:thin;scrollbar-color:#537c62 transparent;overflow-anchor:auto}
 .tower-panel [role=listbox]{scrollbar-width:thin;scrollbar-color:#537c62 transparent;scroll-padding:4px}
 .tower-command-line:focus-within label::before{content:'› ';color:#8de0a6}
-@keyframes tower-open{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes tower-close{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(8px) scale(.985)}}
-@keyframes tower-backdrop-in{from{opacity:0}to{opacity:1}}
-@keyframes tower-backdrop-out{from{opacity:1}to{opacity:0}}
-@keyframes tower-line-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.tower-dialog[open],.tower-dialog[data-closing=true],.tower-dialog[open]::backdrop,.tower-dialog[data-closing=true]::backdrop,.tower-log-line{animation:none}}
 
 .pit-stop-timing .pit-readout{animation:pit-readout-change .2s cubic-bezier(.22,1,.36,1) both}
 .pit-stop-timing header{position:relative;overflow:hidden}

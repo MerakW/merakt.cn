@@ -465,7 +465,7 @@ html[data-theme=dark] .home-pass-plane { filter:invert(1); }
 .home-departure-route .ui-arrow { width:20px; color:var(--muted); }
 .home-departure-aircraft .aircraft-type-logo { height:20px; max-width:100%; }
 .home-departure-status { display:flex; gap:10px; align-items:center; justify-content:end; color:var(--blue); font:500 12px var(--body); white-space:nowrap; }
-.home-departure-note { display:flex; justify-content:space-between; gap:12px; margin:0; padding:12px 24px; border-top:1px solid var(--line); font:10px var(--body); color:var(--muted); }
+.home-departure-note { display:flex; justify-content:flex-end; gap:12px; margin:0; padding:12px 24px; border-top:1px solid var(--line); font:10px var(--body); color:var(--muted); }
 .home-flight-dialog { position:fixed; inset:auto; left:50%; transform:translateX(-50%); margin:0; width:min(1060px,calc(100% - 32px)); max-height:calc(100svh - 32px); padding:0; border:1px solid var(--line); border-radius:12px; background:var(--canvas); color:var(--ink); overflow:auto; overscroll-behavior:contain; }
 .home-flight-dialog::backdrop { background:#070e2066; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
 .home-flight-dialog[open] { animation:home-detail-appear .22s ease-out; }
@@ -521,7 +521,7 @@ html[data-theme=dark] .home-pass-plane { filter:invert(1); }
 .home-board-route .home-departure-code>b { padding:4px 5px 5px; }
 .home-board-state { text-align:right; color:var(--blue); font:500 12px var(--body); white-space:nowrap; }
 .home-board-state small { font-size:8px; }
-.home-board-note { display:flex; justify-content:space-between; gap:12px; margin:0; padding:12px 24px; color:var(--muted); font:10px var(--body); }
+.home-board-note { display:flex; justify-content:flex-end; gap:12px; margin:0; padding:12px 24px; color:var(--muted); font:10px var(--body); }
 .home-board-note>span { display:flex; align-items:center; gap:6px; }
 @media(max-width:1100px) and (min-width:701px) {
  .home-board-columns,.home-departures-board>button.home-board-row { grid-template-columns:90px 105px minmax(170px,1.5fr) minmax(85px,1fr) 56px; gap:12px; padding-inline:18px; }
@@ -549,7 +549,6 @@ html[data-theme=dark] .home-pass-plane { filter:invert(1); }
  .home-departures-board time { font-size:9px; }
  .home-board-date small { font-size:10px; }
  .home-board-note { padding:12px 14px; font-size:9px; }
- .home-board-note>span { max-width:44%; }
 }
 @media(prefers-reduced-motion:reduce) { .home-departures-board>button.home-board-row { transition:none; } }
 .home-departures-board .home-board-route strong>.home-departure-code { font:inherit; color:inherit; }

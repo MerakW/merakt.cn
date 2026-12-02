@@ -1,6 +1,5 @@
 'use client'
 
-import { message as i18nMessage } from '@/lib/i18n/core'
 import Localized, { useTranslator } from '@/components/Localized'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
@@ -46,7 +45,7 @@ function Flaps({ value, label, unit, digits, run }: { value: number; label: stri
   return <Localized><div className="counter-reading"><span className="counter-label">{label}</span><div className="counter-value" role="img" aria-label={`${t(label)} ${value} ${t(unit)}`}><span className="flap-line" aria-hidden="true">{[...text].map((digit, index) => <SplitDigit key={index} digit={digit} position={index} run={run} />)}</span><small aria-hidden="true">{unit}</small></div></div></Localized>
 }
 
-export default function FlightCounter({ km, flights, airports, airlines, distanceCount }: { km: number; flights: number; airports: number; airlines: number; distanceCount: number }) {
+export default function FlightCounter({ km, flights, airports, airlines }: { km: number; flights: number; airports: number; airlines: number }) {
   const board = useRef<HTMLElement>(null)
   const [run, setRun] = useState(0)
   useEffect(() => {
@@ -56,7 +55,7 @@ export default function FlightCounter({ km, flights, airports, airlines, distanc
     if (board.current) observer.observe(board.current)
     return () => observer.disconnect()
   }, [])
-  return <Localized><section ref={board} data-revealed={run > 0} className="flight-counter" aria-labelledby="counter-heading"><div className="counter-top"><h2 id="counter-heading">{"@i18n:ui.flightTotals@"}</h2><span>MERAK / FLIGHT COUNTER</span><div className="counter-led" aria-label="@i18n:ui.dataLoaded@"><i aria-hidden="true" /><ReadyMatrix /><small>{"@i18n:ui.recordsLoaded@"}</small></div></div><div className="counter-readings"><Flaps value={Math.round(km)} label="@i18n:ui.totalDistanceEstimated@" unit="KM" digits={6} run={run} /><Flaps value={flights} label="@i18n:ui.completedFlights2@" unit="段" digits={3} run={run} /><Flaps value={airports} label="@i18n:ui.airportsVisited2@" unit="座" digits={2} run={run} /><Flaps value={airlines} label="@i18n:ui.airlinesFlown2@" unit="家" digits={2} run={run} /></div><p>{"@i18n:ui.greatCircleDistanceBetweenAirports@"}<span>{distanceCount === flights ? i18nMessage('ui.value0FlightsIncluded', distanceCount) : i18nMessage('ui.value0Value1FlightsHaveCoordinates', distanceCount, flights)}</span></p></section></Localized>
+  return <Localized><section ref={board} data-revealed={run > 0} className="flight-counter" aria-labelledby="counter-heading"><div className="counter-top"><h2 id="counter-heading">{"@i18n:ui.flightTotals@"}</h2><span>MERAK / FLIGHT COUNTER</span><div className="counter-led" aria-label="@i18n:ui.dataLoaded@"><i aria-hidden="true" /><ReadyMatrix /><small>{"@i18n:ui.recordsLoaded@"}</small></div></div><div className="counter-readings"><Flaps value={Math.round(km)} label="@i18n:ui.totalDistanceEstimated@" unit="KM" digits={6} run={run} /><Flaps value={flights} label="@i18n:ui.completedFlights2@" unit="段" digits={3} run={run} /><Flaps value={airports} label="@i18n:ui.airportsVisited2@" unit="座" digits={2} run={run} /><Flaps value={airlines} label="@i18n:ui.airlinesFlown2@" unit="家" digits={2} run={run} /></div></section></Localized>
 }
 
 function ReadyMatrix() {

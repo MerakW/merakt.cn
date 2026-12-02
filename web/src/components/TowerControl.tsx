@@ -1,101 +1,1914 @@
 'use client'
 import Localized, { useTranslator } from '@/components/Localized'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { copyFrequency, setFlightDeck, setTheme, setTelemetry as toggleTelemetry } from '@/lib/cockpit'
 import { PIT_BOX_EVENT, type TowerBox } from '@/lib/pit-lane'
-import { raceStatusTable, raceView } from '@/lib/pit-race'
+import { raceView } from '@/lib/pit-race'
 import { STANDBY_OPEN_EVENT } from '@/lib/standby'
-/** Marks preformatted transcript rows (timing table) that must not wrap or be translated. */
-const TABLE_ROW = '\u2063'
-export default function TowerControl({latestFlight,pitLane=[]}:{latestFlight?:{id:number|string;number:string};pitLane?:TowerBox[]}) {
- const t = useTranslator()
- const [history,setHistory]=useState<string[]>(['MERAK CONTROL SHELL / HGH','@i18n:terminal.ready@'])
- const [pit,setPit]=useState<{elapsed:number;duration:number;closing?:boolean}|null>(null)
- const transcript=useRef<HTMLPreElement>(null)
- const dialog=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null),opener=useRef<HTMLElement|null>(null)
- const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[picked,setPicked]=useState(0),[toast,setToast]=useState(''),[fps,setFps]=useState(0),[telemetry,setTelemetry]=useState(false)
- const router=useRouter(),path=usePathname(),toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null),pitTimer=useRef<ReturnType<typeof setTimeout>|null>(null),restorePit=useRef<(()=>void)|null>(null)
- const closing=useRef<ReturnType<typeof setTimeout>|null>(null)
- const close=()=>{
-  const el=dialog.current
-  if(!el?.open){setOpen(false);return}
-  if(closing.current)return
-  const finish=()=>{el.close();delete el.dataset.closing;setOpen(false);closing.current=null;opener.current?.focus({preventScroll:true})}
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
-  el.dataset.closing='true';closing.current=setTimeout(finish,180)
- }
- const show=()=>{opener.current=document.activeElement as HTMLElement;setQuery('');setPicked(0);setOpen(true)}
- function pitStop(){
-  restorePit.current?.()
-  if(pitTimer.current)clearTimeout(pitTimer.current)
-  const old=sessionStorage.getItem('merak-track-preview'),duration=1.8+Math.random()*2.7
-  sessionStorage.setItem('merak-track-preview',JSON.stringify({mode:'pit'}));window.dispatchEvent(new Event('merak-track-preview'))
-  setPit({elapsed:0,duration})
-  const restore=()=>{if(pitTimer.current)clearTimeout(pitTimer.current);if(old)sessionStorage.setItem('merak-track-preview',old);else sessionStorage.removeItem('merak-track-preview');window.dispatchEvent(new Event('merak-track-preview'));restorePit.current=null;setPit(value=>value?{...value,closing:true}:null);pitTimer.current=setTimeout(()=>setPit(null),260)}
-  restorePit.current=restore;pitTimer.current=setTimeout(restore,(duration+5)*1000)
- }
- useEffect(()=>{
-  if(!pit)return
-  const started=performance.now();let raf=0
-  const tick=(now:number)=>{setPit(value=>value?{...value,elapsed:(now-started)/1000}:null);raf=requestAnimationFrame(tick)}
-  raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf)
- },[pit?.duration])
- const commands=[
-  {id:'boarding-pass',label:'Issue Boarding Pass',hint:"@i18n:ui.getABoardingPassPaddockPass@",run:()=>router.push('/visitors')},
-  {id:'flight.latest',label:`View Latest Flight${latestFlight?' · '+latestFlight.number:''}`,hint:"@i18n:ui.latestFlight@",run:()=>router.push(latestFlight?`/flights?flight=${latestFlight.id}`:'/flights')},
-  {id:'theme.dark',label:'Switch to Dark Mode',hint:"@i18n:ui.darkMode@",run:()=>setTheme('dark')},
-  {id:'theme.light',label:'Switch to Light Mode',hint:"@i18n:ui.lightMode@",run:()=>setTheme('light')},
-  {id:'cockpit.enter',label:'Enter Cockpit / Flight Deck',hint:"@i18n:ui.cockpitDedicatedNavigationAndInstruments@",run:()=>setFlightDeck(true)},
-  {id:'cockpit.exit',label:'Exit Cockpit / Normal Theme',hint:"@i18n:ui.leaveCockpitAndRestoreYourPreviousTheme@",run:()=>setFlightDeck(false)},
-  {id:'telemetry',label:'Toggle Telemetry',hint:"@i18n:ui.engineerViewT@",run:()=>toggleTelemetry(!telemetry)},
-  {id:'box',label:'Trigger Box Box / Pit Stop',hint:"@i18n:ui.pitStopFor8Seconds@",run:pitStop},
-  {id:'standby',label:'Paddock Standby',hint:"@i18n:standby.commandHint@",run:()=>{setTimeout(()=>window.dispatchEvent(new CustomEvent(STANDBY_OPEN_EVENT)),200)}},
-  {id:'lights-out',label:'Lights Out',hint:"@i18n:ui.fiveLightReactionChallenge@",run:()=>router.push('/pit-wall#lights-title')},
-  {id:'contact',label:'Ping Merak',hint:"@i18n:ui.copyQqContact@",run:()=>void copyFrequency()},
- {id:'pit --status',label:'Pit Lane Timing Tower',hint:"@i18n:pitLane.tower.status@",run:():string[]=>raceStatusTable(raceView(pitLane.map(({tla,state,tyre})=>({tla,state,tyre})),Date.now()),Object.fromEntries([['MRK','Merak · 数字围场'],...pitLane.map(box=>[box.tla,box.name])])).map(line=>TABLE_ROW+line)},
- ...(query.trim()?pitLane.map(friend=>({id:`box ${friend.tla}`,label:`Box Out → ${friend.name}`,hint:"@i18n:pitLane.tower.box@",run:():string[]=>{
-  if(friend.state==='red')return [`[RED FLAG] ${friend.tla} track closed. No radio contact.`]
-  if(path==='/pit-lane'){close();setTimeout(()=>window.dispatchEvent(new CustomEvent(PIT_BOX_EVENT,{detail:friend.tla})),200)}
-  else router.push(`/pit-lane?box=${friend.tla}`)
-  return [`[OK] Cleared to exit pit lane. Switching frequency ${friend.frequency} MHz…`]
- }})):[]),
- ].filter(c=>`${c.id} ${c.label} ${c.hint} ${t(c.hint)}`.toLowerCase().includes(query.trim().toLowerCase()))
- function execute(command: typeof commands[number]){
-  const output=command.run()
-  setHistory(lines=>[...lines,`merak@hgh:~$ ${command.id}`,...(Array.isArray(output)?output:[`[OK] ${command.label}`])].slice(-(Array.isArray(output)?Math.max(12,output.length+4):11)));setQuery('');setPicked(0)
-  if(command.id==='box'||command.id==='standby')close()
- }
- useEffect(()=>{if(transcript.current)transcript.current.scrollTop=transcript.current.scrollHeight},[history])
- useEffect(()=>{
-  if(open)document.getElementById(`tower-option-${picked}`)?.scrollIntoView({block:'nearest',behavior:'instant'})
- },[picked,query,open])
- useEffect(()=>{if(open){dialog.current?.showModal();input.current?.focus()}},[open])
- useEffect(()=>{close()},[path])
- useEffect(()=>{
-  const key=(e:KeyboardEvent)=>{const el=e.target as HTMLElement,editing=!!el.closest('input,textarea,select,[contenteditable=true]');if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(dialog.current?.open)close();else show()}else if(!editing&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='t'&&!document.querySelector('dialog[open]')){e.preventDefault();toggleTelemetry(document.documentElement.dataset.telemetry!=='true')}}
-  const mode=()=>setTelemetry(document.documentElement.dataset.telemetry==='true')
-  const notify=(e:Event)=>{setToast(String((e as CustomEvent).detail));if(toastTimer.current)clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),3500)}
-  mode();window.addEventListener('merak-open-tower',show);window.addEventListener('keydown',key);window.addEventListener('merak-telemetry',mode);window.addEventListener('merak-toast',notify)
-  return()=>{window.removeEventListener('merak-open-tower',show);window.removeEventListener('keydown',key);window.removeEventListener('merak-telemetry',mode);window.removeEventListener('merak-toast',notify);if(toastTimer.current)clearTimeout(toastTimer.current);restorePit.current?.();if(pitTimer.current)clearTimeout(pitTimer.current);if(closing.current)clearTimeout(closing.current)}
- },[])
- useEffect(()=>{
-  if(!telemetry)return
-  let raf=0,last=0,frames=0,elapsed=0
-  const nodes=new Set<HTMLElement>()
-  const measure=(node:HTMLElement)=>{const rect=node.getBoundingClientRect();node.dataset.dimensions=`${Math.round(rect.width)} × ${Math.round(rect.height)} CSS px`}
-  const observer=new ResizeObserver(entries=>entries.forEach(entry=>measure(entry.target as HTMLElement)))
-  const sync=()=>{for(const node of nodes)if(!node.isConnected){observer.unobserve(node);nodes.delete(node)}document.querySelectorAll<HTMLElement>('.site-main section,.site-main article,.instrument-card').forEach(node=>{if(!nodes.has(node)){nodes.add(node);observer.observe(node,{box:'border-box'});measure(node)}})}
-  sync();const mutations=new MutationObserver(sync);mutations.observe(document.querySelector('.site-main')!,{childList:true,subtree:true})
-  const tick=(now:number)=>{if(last){elapsed+=now-last;frames++}last=now;if(elapsed>=1000){setFps(Math.round(frames*1000/elapsed));elapsed=0;frames=0;nodes.forEach(measure)}raf=requestAnimationFrame(tick)}
-  const visibility=()=>{cancelAnimationFrame(raf);last=0;frames=0;elapsed=0;setFps(0);if(!document.hidden)raf=requestAnimationFrame(tick)}
-  visibility();document.addEventListener('visibilitychange',visibility)
-  return()=>{cancelAnimationFrame(raf);observer.disconnect();mutations.disconnect();document.removeEventListener('visibilitychange',visibility);nodes.forEach(n=>delete n.dataset.dimensions)}
- },[telemetry,path])
- useEffect(()=>{
-  if(matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches)return
-  const move=(e:PointerEvent)=>{const card=(e.target as HTMLElement).closest<HTMLElement>('.instrument-card,.telemetry-grid article,.home-gallery-card');if(!card)return;const rect=card.getBoundingClientRect();card.style.setProperty('--spot-x',`${e.clientX-rect.left}px`);card.style.setProperty('--spot-y',`${e.clientY-rect.top}px`)}
-  document.addEventListener('pointermove',move,{passive:true});return()=>document.removeEventListener('pointermove',move)
- },[])
- return <Localized><><button className="tower-launch" onClick={show}>TOWER CONTROL <kbd>⌘ / Ctrl K</kbd></button>{pit&&<aside className="pit-stop-timing" data-closing={pit.closing} data-working={pit.elapsed>=1.5&&pit.elapsed<1.5+pit.duration} aria-label="Pit stop timing"><header><b>51</b><img src="/team-logos/ferrari-hq.svg" alt="Ferrari" width="22" height="26"/><strong>MERAK</strong><button onClick={()=>restorePit.current?.()} aria-label="@i18n:pit.closeTimer@">×</button></header><div className="pit-readout" key={pit.elapsed<1.5?'entry':pit.elapsed<1.5+pit.duration?'stop':'exit'}><span>{pit.elapsed<1.5?'IN PIT':pit.elapsed<1.5+pit.duration?'STOP TIME':'PIT EXIT'}</span><b>{(pit.elapsed<1.5?pit.elapsed:Math.min(pit.duration,pit.elapsed-1.5)).toFixed(1)}</b></div><small>IN PIT <time>{pit.elapsed.toFixed(1)} s</time></small></aside>}{toast&&<div className="cockpit-toast" role="status">{toast}</div>}{telemetry&&<div className="fps-monitor">TELEMETRY <b title="@i18n:ui.browserRequestanimationframeRateNotActualGpuFrameRate@">{fps||"—"} Hz / rAF</b><button onClick={()=>toggleTelemetry(false)}>EXIT / T</button></div>}<dialog ref={dialog} className="tower-dialog" onCancel={e=>{e.preventDefault();close()}} onClose={()=>{setOpen(false);if(closing.current)clearTimeout(closing.current);closing.current=null}} onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="tower-panel"><header><span>TOWER CONTROL / HGH</span><button onClick={close} aria-label="@i18n:ui.closeCommandPalette@">ESC</button></header><pre ref={transcript} className="tower-history" role="log" aria-label={t('terminal.output')}>{history.map((line,index)=>line.startsWith(TABLE_ROW)?<span className="tower-log-line is-table" data-i18n="off" key={`${index}-${line}`}>{line.slice(1)}</span>:<span className="tower-log-line" key={`${index}-${line}`}>{t(line)}</span>)}</pre><div className="tower-command-line"><label htmlFor="tower-command">merak@hgh:~$</label><input id="tower-command" spellCheck={false} autoComplete="off" ref={input} role="combobox" aria-label="@i18n:ui.searchTowerCommands@" aria-controls="tower-results" aria-expanded="true" aria-activedescendant={commands[picked]?`tower-option-${picked}`:undefined} value={query} placeholder="@i18n:ui.typeACommand@" onChange={e=>{setQuery(e.target.value);setPicked(0)}} onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();setPicked(n=>(n+(e.key==='ArrowDown'?1:-1)+commands.length)%Math.max(1,commands.length))}if(e.key==='Enter'&&commands[picked]){e.preventDefault();execute(commands[picked])}else if(e.key==='Enter'&&query==='clear'){setHistory([]);setQuery('')}else if(e.key==='Enter'&&!commands.length){setHistory(lines=>[...lines.slice(-9),`merak@hgh:~$ ${query}`,'@i18n:terminal.notFound@']);setQuery('')}}}/></div><div id="tower-results" role="listbox" aria-label="@i18n:ui.availableCommands@">{commands.map((command,i)=><button role="option" aria-selected={picked===i} id={`tower-option-${i}`} key={command.id} onPointerMove={()=>setPicked(i)} onClick={()=>{execute(command)}}><b><code>{command.id}</code> {command.label}</b><span>{command.hint}</span></button>)}{!commands.length&&<p>{"@i18n:ui.noCommandsFound@"}</p>}</div><footer>{"@i18n:ui.selectEnterRunEscClose@"}</footer></div></dialog></></Localized>
+import {
+  buildAdminStatsLines,
+  buildBootLines,
+  buildCatLines,
+  buildLsLines,
+  buildMetarLines,
+  buildNeofetchLines,
+  buildRadarFrame,
+  buildSudoHelpLines,
+  formatColoredRaceTable,
+  getAutocomplete,
+  makeLine,
+  parseCommandLine,
+  resolveCdPath,
+  routeToCwd,
+  shellIdentity,
+  VIRTUAL_DIRS,
+  type TermLine,
+  type TermTone,
+  type TowerAdminStats,
+  type TowerSiteMeta,
+} from '@/lib/tower-shell'
+
+type TowerCommand = {
+  id: string
+  label: string
+  hint: string
+  run: () => TermLine[] | string | void
+}
+
+const BRAILLE_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const QUICK_CHIP_IDS = [
+  'help',
+  'neofetch',
+  'pit --status',
+  'pit --watch',
+  'metar',
+  'ls',
+  'radar',
+  'box',
+  'cockpit.enter',
+  'standby',
+]
+const ANSI_SWATCHES: TermTone[] = ['dim', 'red', 'green', 'amber', 'blue', 'purple', 'cyan', 'default']
+
+function formatClockCST(now: number): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(now))
+}
+
+export default function TowerControl({
+  latestFlight,
+  pitLane = [],
+  siteMeta = {},
+  isAdmin = false,
+  adminStats,
+}: {
+  latestFlight?: { id: number | string; number: string }
+  pitLane?: TowerBox[]
+  siteMeta?: TowerSiteMeta
+  isAdmin?: boolean
+  adminStats?: TowerAdminStats
+}) {
+  const t = useTranslator()
+  const router = useRouter()
+  const path = usePathname()
+  const identity = shellIdentity(isAdmin)
+
+  const [lines, setLines] = useState<TermLine[]>([])
+  const [liveLines, setLiveLines] = useState<TermLine[] | null>(null)
+  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar'>('shell')
+  const [spinner, setSpinner] = useState<{ frame: number; label: string } | null>(null)
+  const [pit, setPit] = useState<{ elapsed: number; duration: number; closing?: boolean } | null>(null)
+  const [open, setOpen] = useState(false)
+  const [minimized, setMinimized] = useState(false)
+  const [maximized, setMaximized] = useState(false)
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState(0)
+  const [showAllCommands, setShowAllCommands] = useState(false)
+  const [toast, setToast] = useState('')
+  const [fps, setFps] = useState(0)
+  const [telemetry, setTelemetry] = useState(false)
+  const [clock, setClock] = useState(() => formatClockCST(Date.now()))
+  const [exitCode, setExitCode] = useState(0)
+  const [shaking, setShaking] = useState(false)
+  const [inputFocused, setInputFocused] = useState(true)
+  const [caretAtEnd, setCaretAtEnd] = useState(true)
+  const [composing, setComposing] = useState(false)
+  const [cmdHistory, setCmdHistory] = useState<string[]>([])
+  const [historyIndex, setHistoryIndex] = useState(-1)
+
+  const transcript = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const booted = useRef(false)
+  const prevIsAdmin = useRef(isAdmin)
+  const minimizedRef = useRef(false)
+  const minimizingToDock = useRef(false)
+  const savedDraft = useRef('')
+
+  useEffect(() => {
+    if (prevIsAdmin.current !== isAdmin) {
+      prevIsAdmin.current = isAdmin
+      if (!open && !minimizedRef.current) booted.current = false
+    }
+  }, [isAdmin, open])
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const restorePit = useRef<(() => void) | null>(null)
+  const closing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const minimizing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const streamTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+  const spinnerInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const watchInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const radarInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const cwd = routeToCwd(path)
+
+  const pitNames = useMemo(
+    () => Object.fromEntries([['MRK', 'Merak · 数字围场'], ...pitLane.map(box => [box.tla, box.name])]),
+    [pitLane],
+  )
+  const pitEntries = useMemo(
+    () => pitLane.map(({ tla, state, tyre }) => ({ tla, state, tyre })),
+    [pitLane],
+  )
+
+  const prefersReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const appendLines = useCallback((incoming: TermLine[]) => {
+    setLines(prev => [...prev, ...incoming].slice(-120))
+  }, [])
+
+  const clearAsyncShell = useCallback(() => {
+    for (const timer of streamTimers.current) clearTimeout(timer)
+    streamTimers.current.clear()
+    if (spinnerInterval.current) {
+      clearInterval(spinnerInterval.current)
+      spinnerInterval.current = null
+    }
+    if (watchInterval.current) {
+      clearInterval(watchInterval.current)
+      watchInterval.current = null
+    }
+    if (radarInterval.current) {
+      clearInterval(radarInterval.current)
+      radarInterval.current = null
+    }
+    setSpinner(null)
+    setLiveLines(null)
+    setLiveMode('shell')
+  }, [])
+
+  const close = useCallback(() => {
+    clearAsyncShell()
+    if (minimizing.current) {
+      clearTimeout(minimizing.current)
+      minimizing.current = null
+    }
+    minimizingToDock.current = false
+    minimizedRef.current = false
+    setMinimized(false)
+    setMaximized(false)
+    const el = dialog.current
+    if (el) delete el.dataset.minimizing
+    if (!el?.open) {
+      setOpen(false)
+      return
+    }
+    if (closing.current) return
+    const finish = () => {
+      el.close()
+      delete el.dataset.closing
+      setOpen(false)
+      closing.current = null
+      opener.current?.focus({ preventScroll: true })
+    }
+    if (prefersReducedMotion()) {
+      finish()
+      return
+    }
+    el.dataset.closing = 'true'
+    closing.current = setTimeout(finish, 110)
+  }, [clearAsyncShell])
+
+  const minimize = useCallback(() => {
+    const el = dialog.current
+    if (closing.current || minimizing.current) return
+    if (!el?.open) {
+      minimizedRef.current = true
+      setMinimized(true)
+      setOpen(false)
+      return
+    }
+    const finish = () => {
+      minimizingToDock.current = true
+      el.close()
+      delete el.dataset.minimizing
+      setOpen(false)
+      minimizedRef.current = true
+      setMinimized(true)
+      minimizing.current = null
+      opener.current?.focus({ preventScroll: true })
+    }
+    if (prefersReducedMotion()) {
+      finish()
+      return
+    }
+    el.dataset.minimizing = 'true'
+    minimizing.current = setTimeout(finish, 120)
+  }, [])
+
+  const triggerShake = useCallback(() => {
+    if (prefersReducedMotion()) return
+    if (shakeTimer.current) clearTimeout(shakeTimer.current)
+    setShaking(true)
+    shakeTimer.current = setTimeout(() => {
+      setShaking(false)
+      shakeTimer.current = null
+    }, 240)
+  }, [])
+
+  const show = useCallback(() => {
+    opener.current = document.activeElement as HTMLElement
+    setClock(formatClockCST(Date.now()))
+    if (minimizedRef.current) {
+      minimizedRef.current = false
+      setMinimized(false)
+      setOpen(true)
+      return
+    }
+    setQuery('')
+    setPicked(0)
+    setShowAllCommands(false)
+    setHistoryIndex(-1)
+    if (!booted.current) {
+      booted.current = true
+      setLines(buildBootLines(Date.now(), isAdmin))
+    }
+    setOpen(true)
+  }, [isAdmin])
+
+  function pitStop() {
+    restorePit.current?.()
+    if (pitTimer.current) clearTimeout(pitTimer.current)
+    const old = sessionStorage.getItem('merak-track-preview')
+    const duration = 1.8 + Math.random() * 2.7
+    sessionStorage.setItem('merak-track-preview', JSON.stringify({ mode: 'pit' }))
+    window.dispatchEvent(new Event('merak-track-preview'))
+    setPit({ elapsed: 0, duration })
+    const restore = () => {
+      if (pitTimer.current) clearTimeout(pitTimer.current)
+      if (old) sessionStorage.setItem('merak-track-preview', old)
+      else sessionStorage.removeItem('merak-track-preview')
+      window.dispatchEvent(new Event('merak-track-preview'))
+      restorePit.current = null
+      setPit(value => (value ? { ...value, closing: true } : null))
+      pitTimer.current = setTimeout(() => setPit(null), 260)
+    }
+    restorePit.current = restore
+    pitTimer.current = setTimeout(restore, (duration + 5) * 1000)
+  }
+
+  useEffect(() => {
+    if (!pit) return
+    const started = performance.now()
+    let raf = 0
+    const tick = (now: number) => {
+      setPit(value => (value ? { ...value, elapsed: (now - started) / 1000 } : null))
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [pit?.duration])
+
+  const getRaceViewNow = useCallback(
+    (now = Date.now()) => raceView(pitEntries, now),
+    [pitEntries],
+  )
+
+  const currentRaceStatus = useMemo(() => {
+    if (!open) return null
+    const view = getRaceViewNow(Date.now())
+    if (view.safetyCar) return { text: 'SC', tone: 'amber' as TermTone }
+    if (view.phase === 'lights') return { text: 'LIGHTS', tone: 'red' as TermTone }
+    if (view.phase === 'chequered') return { text: 'FLAG', tone: 'green' as TermTone }
+    return { text: `R${String(view.raceId % 1000).padStart(3, '0')}`, tone: 'green' as TermTone }
+  }, [open, clock, getRaceViewNow])
+
+  const startWatchMode = useCallback(() => {
+    clearAsyncShell()
+    setLiveMode('watch')
+    const renderFrame = () => {
+      const view = getRaceViewNow(Date.now())
+      setLiveLines(formatColoredRaceTable(view, pitNames))
+    }
+    renderFrame()
+    watchInterval.current = setInterval(renderFrame, 1000)
+  }, [clearAsyncShell, getRaceViewNow, pitNames])
+
+  const startRadarMode = useCallback(() => {
+    clearAsyncShell()
+    setLiveMode('radar')
+    let frame = 0
+    setLiveLines(buildRadarFrame(frame, pitLane))
+    if (prefersReducedMotion()) {
+      const done = setTimeout(() => {
+        setLiveLines(null)
+        setLiveMode('shell')
+        appendLines(buildRadarFrame(6, pitLane))
+        streamTimers.current.delete(done)
+      }, 600)
+      streamTimers.current.add(done)
+      return
+    }
+    radarInterval.current = setInterval(() => {
+      frame += 1
+      if (frame >= 24) {
+        if (radarInterval.current) {
+          clearInterval(radarInterval.current)
+          radarInterval.current = null
+        }
+        setLiveLines(null)
+        setLiveMode('shell')
+        appendLines([
+          ...buildRadarFrame(frame, pitLane),
+          makeLine([{ text: '[OK] Radar sweep complete.', tone: 'green' }], { noTranslate: true }),
+        ])
+        return
+      }
+      setLiveLines(buildRadarFrame(frame, pitLane))
+    }, 140)
+  }, [appendLines, clearAsyncShell, pitLane])
+
+  const runWithSpinner = useCallback(
+    (label: string, produce: () => TermLine[]) => {
+      if (prefersReducedMotion()) {
+        appendLines(produce())
+        return
+      }
+      if (spinnerInterval.current) clearInterval(spinnerInterval.current)
+      let frame = 0
+      setSpinner({ frame: 0, label })
+      spinnerInterval.current = setInterval(() => {
+        frame = (frame + 1) % BRAILLE_FRAMES.length
+        setSpinner({ frame, label })
+      }, 60)
+      const finish = setTimeout(() => {
+        if (spinnerInterval.current) {
+          clearInterval(spinnerInterval.current)
+          spinnerInterval.current = null
+        }
+        setSpinner(null)
+        appendLines(produce())
+        streamTimers.current.delete(finish)
+      }, 210)
+      streamTimers.current.add(finish)
+    },
+    [appendLines],
+  )
+
+  const runPingSequence = useCallback(() => {
+    void copyFrequency()
+    const packets = [
+      '64 bytes from paddock-twr (118.200 MHz): icmp_seq=1 ttl=51 time=11.4 ms',
+      '64 bytes from paddock-twr (118.200 MHz): icmp_seq=2 ttl=51 time=10.8 ms',
+      '64 bytes from paddock-twr (118.200 MHz): icmp_seq=3 ttl=51 time=11.1 ms',
+      '--- paddock.merakt.cn ping statistics: 3 transmitted, 3 received, 0% loss ---',
+      '[OK] Frequency 1540180211 copied to clipboard.',
+    ]
+    if (prefersReducedMotion()) {
+      appendLines(
+        packets.map((text, idx) =>
+          makeLine(
+            [{ text, tone: idx === 4 ? 'green' : idx === 3 ? 'cyan' : 'default' }],
+            { noTranslate: true },
+          ),
+        ),
+      )
+      return
+    }
+    appendLines([
+      makeLine([{ text: 'PING paddock.merakt.cn (30.2294N, 120.4344E): 64 data bytes', tone: 'muted' }], {
+        noTranslate: true,
+      }),
+    ])
+    packets.forEach((text, index) => {
+      const timer = setTimeout(() => {
+        appendLines([
+          makeLine(
+            [{ text, tone: index === 4 ? 'green' : index === 3 ? 'cyan' : 'default' }],
+            { noTranslate: true },
+          ),
+        ])
+        streamTimers.current.delete(timer)
+      }, (index + 1) * 160)
+      streamTimers.current.add(timer)
+    })
+  }, [appendLines])
+
+  const getThemeLabel = () => {
+    if (typeof document === 'undefined') return 'dark'
+    if (document.documentElement.dataset.cockpit === 'flight') return 'cockpit:flight'
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+  }
+
+  const buildHelpLines = (): TermLine[] => {
+    const entries: [string, string][] = [
+      ['  neofetch       ', 'Site profile, stats & ANSI palette'],
+      ['  pit --status   ', 'Colorized Friends GP timing tower'],
+      ['  pit --watch    ', 'Live 1s refreshing timing feed (Q / ^C exit)'],
+      ['  metar          ', 'ZSHC / Hangzhou aviation weather & track report'],
+      ['  radar          ', 'Animated paddock apron ASCII radar sweep'],
+      ['  ls / cd / cat  ', 'Browse site routes (ls -a, cd flights, cat .secret)'],
+      ['  box [TLA]      ', 'Trigger Pit Stop timer or box a friend garage'],
+      ['  radio / ping   ', 'Latest Team Radio note / copy QQ frequency'],
+      ['  cockpit.enter  ', 'Enter Flight Deck · theme.dark / theme.light / standby'],
+      ['  reboot / clear ', 'Replay boot ASCII art / clear screen (^L)'],
+      ...(isAdmin
+        ? [['  sudo [cmd]     ', 'Engineer admin shortcuts (sudo help / sudo stats)'] as [string, string]]
+        : []),
+    ]
+    return [
+      makeLine([{ text: 'MERAK CONTROL SHELL // COMMAND INDEX', tone: 'cyan', bold: true }], {
+        noTranslate: true,
+      }),
+      ...entries.map(([cmd, desc]) =>
+        makeLine(
+          [
+            { text: cmd, tone: 'green', bold: true },
+            { text: desc, tone: 'muted' },
+          ],
+          { kind: 'table', noTranslate: true },
+        ),
+      ),
+    ]
+  }
+
+  const allCommands: TowerCommand[] = [
+    {
+      id: 'help',
+      label: 'Shell Command Reference',
+      hint: '@i18n:terminal.helpHint@',
+      run: () => buildHelpLines(),
+    },
+    {
+      id: 'neofetch',
+      label: 'System & Paddock Profile',
+      hint: '@i18n:terminal.neofetchHint@',
+      run: () =>
+        buildNeofetchLines({
+          meta: siteMeta,
+          raceView: getRaceViewNow(Date.now()),
+          cwd,
+          themeLabel: getThemeLabel(),
+          isAdmin,
+        }),
+    },
+    {
+      id: 'pit --status',
+      label: 'Pit Lane Timing Tower',
+      hint: '@i18n:pitLane.tower.status@',
+      run: () => {
+        runWithSpinner('Syncing timing tower...', () =>
+          formatColoredRaceTable(getRaceViewNow(Date.now()), pitNames),
+        )
+      },
+    },
+    {
+      id: 'pit --watch',
+      label: 'Live Pit Lane Timing Feed',
+      hint: '@i18n:terminal.watchHint@',
+      run: () => {
+        startWatchMode()
+      },
+    },
+    {
+      id: 'metar',
+      label: 'METAR ZSHC / Hangzhou Weather',
+      hint: '@i18n:terminal.metarHint@',
+      run: () => {
+        runWithSpinner('Polling ZSHC ATIS...', () =>
+          buildMetarLines(getRaceViewNow(Date.now()), Date.now()),
+        )
+      },
+    },
+    {
+      id: 'radar',
+      label: 'Paddock Apron ASCII Radar',
+      hint: '@i18n:terminal.radarHint@',
+      run: () => {
+        startRadarMode()
+      },
+    },
+    {
+      id: 'ls',
+      label: 'List Virtual Site Directory',
+      hint: '@i18n:terminal.lsHint@',
+      run: () => buildLsLines(false),
+    },
+    {
+      id: 'radio',
+      label: 'Latest Team Radio Transmission',
+      hint: '@i18n:terminal.radioHint@',
+      run: () => {
+        runWithSpinner('Tuning 118.200 MHz...', () => {
+          const note = siteMeta.latestNote
+          if (!note?.text) {
+            return [
+              makeLine(
+                [{ text: '[RADIO // SILENT] No recent transmission logged.', tone: 'muted' }],
+                { noTranslate: true },
+              ),
+            ]
+          }
+          return [
+            makeLine(
+              [
+                { text: '[TEAM RADIO // ', tone: 'red', bold: true },
+                { text: `${note.date.slice(0, 10)}`, tone: 'amber' },
+                { text: ']', tone: 'red', bold: true },
+              ],
+              { noTranslate: true },
+            ),
+            makeLine([{ text: `  "${note.text}"`, tone: 'cyan' }], { noTranslate: true }),
+            makeLine([{ text: '  ▁▂▅▃▇▄▂▆▃▁ 118.200 MHz', tone: 'dim' }], { noTranslate: true }),
+          ]
+        })
+      },
+    },
+    {
+      id: 'boarding-pass',
+      label: 'Issue Boarding Pass',
+      hint: '@i18n:ui.getABoardingPassPaddockPass@',
+      run: () => {
+        router.push('/visitors')
+      },
+    },
+    {
+      id: 'flight.latest',
+      label: `View Latest Flight${latestFlight ? ' · ' + latestFlight.number : ''}`,
+      hint: '@i18n:ui.latestFlight@',
+      run: () => {
+        router.push(latestFlight ? `/flights?flight=${latestFlight.id}` : '/flights')
+      },
+    },
+    {
+      id: 'theme.dark',
+      label: 'Switch to Dark Mode',
+      hint: '@i18n:ui.darkMode@',
+      run: () => {
+        setTheme('dark')
+      },
+    },
+    {
+      id: 'theme.light',
+      label: 'Switch to Light Mode',
+      hint: '@i18n:ui.lightMode@',
+      run: () => {
+        setTheme('light')
+      },
+    },
+    {
+      id: 'cockpit.enter',
+      label: 'Enter Cockpit / Flight Deck',
+      hint: '@i18n:ui.cockpitDedicatedNavigationAndInstruments@',
+      run: () => {
+        setFlightDeck(true)
+      },
+    },
+    {
+      id: 'cockpit.exit',
+      label: 'Exit Cockpit / Normal Theme',
+      hint: '@i18n:ui.leaveCockpitAndRestoreYourPreviousTheme@',
+      run: () => {
+        setFlightDeck(false)
+      },
+    },
+    {
+      id: 'telemetry',
+      label: 'Toggle Telemetry',
+      hint: '@i18n:ui.engineerViewT@',
+      run: () => {
+        toggleTelemetry(!telemetry)
+      },
+    },
+    {
+      id: 'box',
+      label: 'Trigger Box Box / Pit Stop',
+      hint: '@i18n:ui.pitStopFor8Seconds@',
+      run: () => {
+        pitStop()
+      },
+    },
+    {
+      id: 'standby',
+      label: 'Paddock Standby',
+      hint: '@i18n:standby.commandHint@',
+      run: () => {
+        setTimeout(() => window.dispatchEvent(new CustomEvent(STANDBY_OPEN_EVENT)), 200)
+      },
+    },
+    {
+      id: 'lights-out',
+      label: 'Lights Out',
+      hint: '@i18n:ui.fiveLightReactionChallenge@',
+      run: () => {
+        router.push('/pit-wall#lights-title')
+      },
+    },
+    {
+      id: 'contact',
+      label: 'Ping Merak',
+      hint: '@i18n:ui.copyQqContact@',
+      run: () => {
+        runPingSequence()
+      },
+    },
+    {
+      id: 'reboot',
+      label: 'Replay Boot Art & Self-Check',
+      hint: '@i18n:terminal.rebootHint@',
+      run: () => {
+        setLines(buildBootLines(Date.now(), isAdmin))
+        return '__REBOOT__'
+      },
+    },
+    ...(isAdmin
+      ? ([
+          {
+            id: 'sudo stats',
+            label: 'Engineer Paddock Stats',
+            hint: '@i18n:terminal.sudoStatsHint@',
+            run: () => buildAdminStatsLines(adminStats),
+          },
+          {
+            id: 'sudo admin',
+            label: 'Open Payload Admin',
+            hint: '@i18n:terminal.sudoAdminHint@',
+            run: () => {
+              router.push('/admin')
+            },
+          },
+          {
+            id: 'sudo maintenance',
+            label: 'IN PIT Maintenance Control',
+            hint: '@i18n:terminal.sudoMaintHint@',
+            run: () => {
+              router.push('/manage/maintenance')
+            },
+          },
+          {
+            id: 'sudo import',
+            label: 'Import Flighty Records',
+            hint: '@i18n:terminal.sudoImportHint@',
+            run: () => {
+              router.push('/manage/import')
+            },
+          },
+          {
+            id: 'sudo friday',
+            label: 'Publish Fursuit Friday',
+            hint: '@i18n:terminal.sudoFridayHint@',
+            run: () => {
+              router.push('/manage/fursuitfriday')
+            },
+          },
+          {
+            id: 'sudo security',
+            label: 'Manage Passkeys',
+            hint: '@i18n:terminal.sudoSecurityHint@',
+            run: () => {
+              router.push('/manage/security')
+            },
+          },
+        ] as TowerCommand[])
+      : []),
+    ...(query.trim()
+      ? pitLane.map(friend => ({
+          id: `box ${friend.tla}`,
+          label: `Box Out -> ${friend.name}`,
+          hint: '@i18n:pitLane.tower.box@',
+          run: (): TermLine[] => {
+            if (friend.state === 'red') {
+              setExitCode(1)
+              return [
+                makeLine(
+                  [
+                    { text: '[RED FLAG] ', tone: 'red', bold: true },
+                    { text: `${friend.tla} track closed. No radio contact.`, tone: 'default' },
+                  ],
+                  { noTranslate: true },
+                ),
+              ]
+            }
+            if (path === '/pit-lane') {
+              close()
+              setTimeout(
+                () => window.dispatchEvent(new CustomEvent(PIT_BOX_EVENT, { detail: friend.tla })),
+                200,
+              )
+            } else {
+              router.push(`/pit-lane?box=${friend.tla}`)
+            }
+            return [
+              makeLine(
+                [
+                  { text: '[OK] ', tone: 'green', bold: true },
+                  {
+                    text: `Cleared to exit pit lane. Switching frequency ${friend.frequency} MHz...`,
+                    tone: 'cyan',
+                  },
+                ],
+                { noTranslate: true },
+              ),
+            ]
+          },
+        }))
+      : []),
+  ]
+
+  const filteredCommands = allCommands.filter(c =>
+    `${c.id} ${c.label} ${c.hint} ${t(c.hint)}`.toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const commandIds = useMemo(
+    () => allCommands.map(c => c.id),
+    [pitLane, latestFlight, telemetry, isAdmin],
+  )
+  const autocomplete = useMemo(
+    () => getAutocomplete(query, commandIds, pitLane, isAdmin),
+    [query, commandIds, pitLane, isAdmin],
+  )
+  const showDrawer = Boolean(query.trim()) || showAllCommands
+
+  function echoCommand(rawInput: string) {
+    appendLines([
+      makeLine(
+        [
+          { text: `${identity.label} `, tone: isAdmin ? 'amber' : 'cyan', bold: true },
+          { text: `${cwd} `, tone: 'blue' },
+          { text: `${identity.glyph} `, tone: 'green', bold: true },
+          { text: rawInput, tone: 'default', bold: true },
+        ],
+        { kind: 'cmd', noTranslate: true },
+      ),
+    ])
+  }
+
+  function recordCmdHistory(rawInput: string) {
+    const clean = rawInput.trim()
+    if (!clean) return
+    setCmdHistory(prev => (prev[prev.length - 1] === clean ? prev : [...prev, clean].slice(-40)))
+    setHistoryIndex(-1)
+  }
+
+  function executeCommandItem(command: TowerCommand) {
+    recordCmdHistory(command.id)
+    setExitCode(0)
+    const result = command.run()
+    if (result === '__REBOOT__') {
+      setQuery('')
+      setPicked(0)
+      setShowAllCommands(false)
+      return
+    }
+    echoCommand(command.id)
+    if (Array.isArray(result) && result.length) {
+      appendLines(result)
+    } else if (
+      !['pit --status', 'pit --watch', 'radar', 'radio', 'contact'].includes(command.id)
+    ) {
+      appendLines([
+        makeLine(
+          [
+            { text: '[OK] ', tone: 'green', bold: true },
+            { text: command.label, tone: 'default' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+    }
+    setQuery('')
+    setPicked(0)
+    setShowAllCommands(false)
+    if (command.id === 'box' || command.id === 'standby') close()
+  }
+
+  function runRawInput(rawInput: string) {
+    const trimmed = rawInput.trim()
+    if (!trimmed) return
+    recordCmdHistory(trimmed)
+
+    const exact = allCommands.find(c => c.id.toLowerCase() === trimmed.toLowerCase())
+    if (exact) {
+      executeCommandItem(exact)
+      return
+    }
+
+    const parsed = parseCommandLine(trimmed)
+    const { cmd, args, rest } = parsed
+
+    if (cmd === 'clear' || cmd === 'cls') {
+      clearAsyncShell()
+      setLines([])
+      setExitCode(0)
+      setQuery('')
+      setShowAllCommands(false)
+      return
+    }
+
+    if (cmd === 'exit' || cmd === 'quit' || cmd === ':q') {
+      setQuery('')
+      close()
+      return
+    }
+
+    if (cmd === 'reboot' || cmd === 'boot') {
+      setExitCode(0)
+      setLines(buildBootLines(Date.now(), isAdmin))
+      setQuery('')
+      setShowAllCommands(false)
+      return
+    }
+
+    echoCommand(trimmed)
+    setQuery('')
+    setPicked(0)
+    setShowAllCommands(false)
+
+    if (cmd === '?' || cmd === 'help') {
+      setExitCode(0)
+      appendLines(buildHelpLines())
+      return
+    }
+
+    if (cmd === 'fastfetch' || cmd === 'merakfetch') {
+      setExitCode(0)
+      appendLines(
+        buildNeofetchLines({
+          meta: siteMeta,
+          raceView: getRaceViewNow(Date.now()),
+          cwd,
+          themeLabel: getThemeLabel(),
+          isAdmin,
+        }),
+      )
+      return
+    }
+
+    if (cmd === 'watch' && args[0]?.toLowerCase() === 'pit') {
+      setExitCode(0)
+      startWatchMode()
+      return
+    }
+
+    if (cmd === 'ls' || cmd === 'll') {
+      const showAll = cmd === 'll' || args.some(a => a.includes('a') || a === '--all')
+      setExitCode(0)
+      appendLines(buildLsLines(showAll))
+      return
+    }
+
+    if (cmd === 'pwd') {
+      setExitCode(0)
+      appendLines([
+        makeLine([{ text: `${identity.homeDir}${path === '/' ? '' : path}`, tone: 'cyan' }], {
+          noTranslate: true,
+        }),
+      ])
+      return
+    }
+
+    if (cmd === 'cd') {
+      const target = resolveCdPath(args[0] || '~', path)
+      if (!target) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: `cd: no such directory: ${args[0]} `, tone: 'red' },
+              {
+                text: `(try: ${VIRTUAL_DIRS.map(d => d.name).join(', ')})`,
+                tone: 'muted',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            { text: '[NAV] ', tone: 'cyan', bold: true },
+            { text: `Routing to ${target}...`, tone: 'default' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      router.push(target)
+      return
+    }
+
+    if (cmd === 'cat') {
+      const file = args[0] || ''
+      const content = buildCatLines(file, siteMeta)
+      if (!content) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              {
+                text: file ? `cat: ${file}: No such file in ~` : 'cat: missing file operand',
+                tone: 'red',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      setExitCode(0)
+      appendLines(content)
+      return
+    }
+
+    if (cmd === 'ping') {
+      setExitCode(0)
+      runPingSequence()
+      return
+    }
+
+    if (cmd === 'whoami') {
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          isAdmin
+            ? [
+                { text: `${identity.label} `, tone: 'amber', bold: true },
+                { text: '(engineer clearance · uid=0 · car #51)', tone: 'muted' },
+              ]
+            : [
+                { text: `${identity.label} `, tone: 'cyan', bold: true },
+                { text: '(observer clearance · car #51)', tone: 'muted' },
+              ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+
+    if (cmd === 'uname') {
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            {
+              text: 'MerakOS 51.0 PADDOCK x86_64/arm64 Avionics-Kernel (30N 120E)',
+              tone: 'default',
+            },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+
+    if (cmd === 'date') {
+      setExitCode(0)
+      const now = Date.now()
+      appendLines([
+        makeLine(
+          [
+            { text: `CST ${formatClockCST(now)} `, tone: 'cyan' },
+            { text: `| UTC ${new Date(now).toISOString()}`, tone: 'muted' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+
+    if (cmd === 'echo') {
+      setExitCode(0)
+      appendLines([makeLine([{ text: rest, tone: 'default' }], { noTranslate: true })])
+      return
+    }
+
+    if (cmd === 'theme') {
+      const next = args[0]?.toLowerCase()
+      if (next === 'dark' || next === 'light') {
+        setExitCode(0)
+        setTheme(next)
+        appendLines([
+          makeLine(
+            [
+              { text: '[OK] ', tone: 'green', bold: true },
+              { text: `Theme set to ${next}.`, tone: 'default' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+    }
+
+    if (cmd === 'cockpit') {
+      const next = args[0]?.toLowerCase()
+      if (next === 'on' || next === 'enter' || next === 'off' || next === 'exit') {
+        const enable = next === 'on' || next === 'enter'
+        setExitCode(0)
+        setFlightDeck(enable)
+        appendLines([
+          makeLine(
+            [
+              { text: '[OK] ', tone: 'green', bold: true },
+              {
+                text: enable ? 'Flight Deck instruments engaged.' : 'Flight Deck disengaged.',
+                tone: 'cyan',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+    }
+
+    if (cmd === 'sudo') {
+      if (!isAdmin) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: '[RACE CONTROL] ', tone: 'red', bold: true },
+              {
+                text: `${identity.user} is not in the sudoers file. This incident has been noted by FIA Stewards.`,
+                tone: 'amber',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      const sub = args[0]?.toLowerCase() || 'help'
+      if (sub === 'help') {
+        setExitCode(0)
+        appendLines(buildSudoHelpLines())
+        return
+      }
+      if (sub === 'stats' || sub === 'status') {
+        setExitCode(0)
+        appendLines(buildAdminStatsLines(adminStats))
+        return
+      }
+      const sudoRoutes: Record<string, string> = {
+        admin: '/admin',
+        panel: '/admin',
+        maintenance: '/manage/maintenance',
+        pit: '/manage/maintenance',
+        import: '/manage/import',
+        friday: '/manage/fursuitfriday',
+        photo: '/manage/fursuitfriday',
+        post: '/admin/collections/posts',
+        posts: '/admin/collections/posts',
+        security: '/manage/security',
+        passkey: '/manage/security',
+        'pit-wall': '/pit-wall',
+        pitwall: '/pit-wall',
+      }
+      if (sudoRoutes[sub]) {
+        setExitCode(0)
+        appendLines([
+          makeLine(
+            [
+              { text: '[SUDO] ', tone: 'amber', bold: true },
+              { text: `Routing to ${sudoRoutes[sub]}...`, tone: 'default' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        router.push(sudoRoutes[sub])
+        return
+      }
+      if (sub === 'rm' && rest.includes('-rf')) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: '[SAFETY CAR] ', tone: 'amber', bold: true },
+              {
+                text: 'Even with engineer clearance, track surface deletion is locked.',
+                tone: 'default',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      setExitCode(1)
+      triggerShake()
+      appendLines([
+        makeLine(
+          [
+            { text: `sudo: unknown command '${sub}'. `, tone: 'red' },
+            { text: "Try 'sudo help'.", tone: 'muted' },
+          ],
+          { noTranslate: true },
+        ),
+        ...buildSudoHelpLines(),
+      ])
+      return
+    }
+
+    if (cmd === 'rm' && rest.includes('-rf')) {
+      setExitCode(1)
+      triggerShake()
+      appendLines([
+        makeLine(
+          [
+            { text: '[RED FLAG] ', tone: 'red', bold: true },
+            {
+              text: 'Safety Car deployed! Destructive track surface changes are locked.',
+              tone: 'amber',
+            },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+
+    if (filteredCommands[picked]) {
+      executeCommandItem(filteredCommands[picked])
+      return
+    }
+
+    setExitCode(127)
+    triggerShake()
+    appendLines([
+      makeLine(
+        [
+          { text: `zsh: command not found: ${cmd}. `, tone: 'red' },
+          { text: "Type 'help' for available commands.", tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    ])
+  }
+
+  useEffect(() => {
+    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
+  }, [lines, liveLines, spinner])
+
+  useEffect(() => {
+    if (open && showDrawer) {
+      document.getElementById(`tower-option-${picked}`)?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'instant',
+      })
+    }
+  }, [picked, query, open, showDrawer])
+
+  useEffect(() => {
+    if (!open) return
+    dialog.current?.showModal()
+    input.current?.focus()
+    setClock(formatClockCST(Date.now()))
+    const tick = setInterval(() => setClock(formatClockCST(Date.now())), 1000)
+    return () => clearInterval(tick)
+  }, [open])
+
+  useEffect(() => {
+    close()
+  }, [path, close])
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      const editing = !!el.closest('input,textarea,select,[contenteditable=true]')
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (dialog.current?.open) close()
+        else show()
+      } else if (
+        !editing &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 't' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault()
+        toggleTelemetry(document.documentElement.dataset.telemetry !== 'true')
+      }
+    }
+    const mode = () => setTelemetry(document.documentElement.dataset.telemetry === 'true')
+    const notify = (e: Event) => {
+      setToast(String((e as CustomEvent).detail))
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+      toastTimer.current = setTimeout(() => setToast(''), 3500)
+    }
+    mode()
+    window.addEventListener('merak-open-tower', show)
+    window.addEventListener('keydown', key)
+    window.addEventListener('merak-telemetry', mode)
+    window.addEventListener('merak-toast', notify)
+    return () => {
+      window.removeEventListener('merak-open-tower', show)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('merak-telemetry', mode)
+      window.removeEventListener('merak-toast', notify)
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+      restorePit.current?.()
+      if (pitTimer.current) clearTimeout(pitTimer.current)
+      if (closing.current) clearTimeout(closing.current)
+      if (minimizing.current) clearTimeout(minimizing.current)
+      if (shakeTimer.current) clearTimeout(shakeTimer.current)
+      clearAsyncShell()
+    }
+  }, [clearAsyncShell, close, show])
+
+  useEffect(() => {
+    if (!telemetry) return
+    let raf = 0,
+      last = 0,
+      frames = 0,
+      elapsed = 0
+    const nodes = new Set<HTMLElement>()
+    const measure = (node: HTMLElement) => {
+      const rect = node.getBoundingClientRect()
+      node.dataset.dimensions = `${Math.round(rect.width)} × ${Math.round(rect.height)} CSS px`
+    }
+    const observer = new ResizeObserver(entries =>
+      entries.forEach(entry => measure(entry.target as HTMLElement)),
+    )
+    const sync = () => {
+      for (const node of nodes) {
+        if (!node.isConnected) {
+          observer.unobserve(node)
+          nodes.delete(node)
+        }
+      }
+      document
+        .querySelectorAll<HTMLElement>('.site-main section,.site-main article,.instrument-card')
+        .forEach(node => {
+          if (!nodes.has(node)) {
+            nodes.add(node)
+            observer.observe(node, { box: 'border-box' })
+            measure(node)
+          }
+        })
+    }
+    sync()
+    const mutations = new MutationObserver(sync)
+    const siteMain = document.querySelector('.site-main')
+    if (siteMain) mutations.observe(siteMain, { childList: true, subtree: true })
+    const tick = (now: number) => {
+      if (last) {
+        elapsed += now - last
+        frames++
+      }
+      last = now
+      if (elapsed >= 1000) {
+        setFps(Math.round((frames * 1000) / elapsed))
+        elapsed = 0
+        frames = 0
+        nodes.forEach(measure)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    const visibility = () => {
+      cancelAnimationFrame(raf)
+      last = 0
+      frames = 0
+      elapsed = 0
+      setFps(0)
+      if (!document.hidden) raf = requestAnimationFrame(tick)
+    }
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+      mutations.disconnect()
+      document.removeEventListener('visibilitychange', visibility)
+      nodes.forEach(n => delete n.dataset.dimensions)
+    }
+  }, [telemetry, path])
+
+  useEffect(() => {
+    if (matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return
+    const move = (e: PointerEvent) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>(
+        '.instrument-card,.telemetry-grid article,.home-gallery-card',
+      )
+      if (!card) return
+      const rect = card.getBoundingClientRect()
+      card.style.setProperty('--spot-x', `${e.clientX - rect.left}px`)
+      card.style.setProperty('--spot-y', `${e.clientY - rect.top}px`)
+    }
+    document.addEventListener('pointermove', move, { passive: true })
+    return () => document.removeEventListener('pointermove', move)
+  }, [])
+
+  const updateCaretPosition = (el: HTMLInputElement | null) => {
+    if (!el) return
+    const end = el.value.length
+    setCaretAtEnd(el.selectionStart === end && el.selectionEnd === end)
+  }
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (composing) return
+
+    if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault()
+      clearAsyncShell()
+      setLines([])
+      return
+    }
+
+    if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault()
+      if (liveMode !== 'shell') {
+        clearAsyncShell()
+        appendLines([makeLine([{ text: '^C', tone: 'amber' }], { noTranslate: true })])
+        return
+      }
+      if (query) {
+        echoCommand(`${query}^C`)
+        setQuery('')
+        setPicked(0)
+      } else {
+        appendLines([makeLine([{ text: '^C', tone: 'amber' }], { noTranslate: true })])
+      }
+      setExitCode(130)
+      return
+    }
+
+    if (liveMode !== 'shell' && e.key.toLowerCase() === 'q' && !query) {
+      e.preventDefault()
+      clearAsyncShell()
+      appendLines([makeLine([{ text: '[STOP] Live feed closed.', tone: 'muted' }], { noTranslate: true })])
+      return
+    }
+
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      if (autocomplete.bestMatch) {
+        setQuery(autocomplete.bestMatch)
+        setPicked(0)
+        setCaretAtEnd(true)
+      } else if (filteredCommands[picked]) {
+        setQuery(filteredCommands[picked].id)
+        setPicked(0)
+        setCaretAtEnd(true)
+      }
+      return
+    }
+
+    if (e.key === 'ArrowRight' && caretAtEnd && autocomplete.ghost && autocomplete.bestMatch) {
+      e.preventDefault()
+      setQuery(autocomplete.bestMatch)
+      setPicked(0)
+      return
+    }
+
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      if (showDrawer && filteredCommands.length > 0) {
+        e.preventDefault()
+        setPicked(
+          n =>
+            (n + (e.key === 'ArrowDown' ? 1 : -1) + filteredCommands.length) %
+            Math.max(1, filteredCommands.length),
+        )
+        return
+      }
+      if (cmdHistory.length > 0) {
+        e.preventDefault()
+        if (e.key === 'ArrowUp') {
+          const nextIdx = historyIndex === -1 ? cmdHistory.length - 1 : Math.max(0, historyIndex - 1)
+          if (historyIndex === -1) savedDraft.current = query
+          setHistoryIndex(nextIdx)
+          setQuery(cmdHistory[nextIdx])
+          setCaretAtEnd(true)
+        } else if (historyIndex !== -1) {
+          const nextIdx = historyIndex + 1
+          if (nextIdx >= cmdHistory.length) {
+            setHistoryIndex(-1)
+            setQuery(savedDraft.current)
+          } else {
+            setHistoryIndex(nextIdx)
+            setQuery(cmdHistory[nextIdx])
+          }
+          setCaretAtEnd(true)
+        }
+      }
+      return
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (liveMode !== 'shell') {
+        clearAsyncShell()
+      }
+      if (!query.trim()) {
+        if (showAllCommands && filteredCommands[picked]) {
+          executeCommandItem(filteredCommands[picked])
+        } else {
+          appendLines([
+            makeLine(
+              [
+                { text: `${identity.label} `, tone: isAdmin ? 'amber' : 'cyan', bold: true },
+                { text: `${cwd} `, tone: 'blue' },
+                { text: identity.glyph, tone: exitCode === 0 ? 'green' : 'red', bold: true },
+              ],
+              { kind: 'cmd', noTranslate: true },
+            ),
+          ])
+        }
+        return
+      }
+      runRawInput(query)
+    }
+  }
+
+  const renderTermLine = (line: TermLine, index: number) => {
+    const cls = [
+      'tower-log-line',
+      line.kind === 'ascii' ? 'is-ascii' : '',
+      line.kind === 'table' ? 'is-table' : '',
+      line.kind === 'boot' ? 'is-boot' : '',
+      line.kind === 'cmd' ? 'is-cmd' : '',
+      line.kind === 'swatch' ? 'is-swatch' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+    if (line.kind === 'swatch') {
+      return (
+        <div className={cls} data-i18n="off" key={line.id || index}>
+          <span className="tower-swatch-pad">{line.spans[0]?.text ?? ''}</span>
+          <span className="tower-swatches" aria-hidden="true">
+            {ANSI_SWATCHES.map(tone => (
+              <i key={tone} data-tone={tone} />
+            ))}
+          </span>
+        </div>
+      )
+    }
+
+    return (
+      <div
+        className={cls}
+        data-i18n={line.noTranslate ? 'off' : undefined}
+        key={line.id || index}
+      >
+        {line.spans.map((span, sIdx) => (
+          <span
+            key={sIdx}
+            data-tone={span.tone || 'default'}
+            data-bold={span.bold ? 'true' : undefined}
+          >
+            {span.text}
+          </span>
+        ))}
+      </div>
+    )
+  }
+
+  const showBlockCursor = caretAtEnd && !composing
+
+  return (
+    <Localized>
+      <>
+        <button className="tower-launch" onClick={show}>
+          <i className="tower-launch-dot" aria-hidden="true" />
+          TOWER CONTROL <kbd>⌘ / Ctrl K</kbd>
+        </button>
+
+        {minimized && !open && (
+          <div className="tower-dock-pill" role="region" aria-label="Minimized terminal">
+            <button
+              type="button"
+              className="tower-dock-restore"
+              onClick={show}
+              aria-label="@i18n:terminal.restore@"
+            >
+              <code data-i18n="off">&gt;_</code>
+              <strong data-i18n="off">{identity.label}</strong>
+              <span className="tower-dock-cwd" data-i18n="off">
+                {cwd}
+              </span>
+              <span className="tower-dock-status">{"@i18n:terminal.minimizedLabel@"}</span>
+            </button>
+            <button
+              type="button"
+              className="tower-dock-close"
+              onClick={() => {
+                minimizedRef.current = false
+                setMinimized(false)
+                setMaximized(false)
+                clearAsyncShell()
+              }}
+              aria-label="@i18n:ui.closeCommandPalette@"
+              title="Close"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {pit && (
+          <aside
+            className="pit-stop-timing"
+            data-closing={pit.closing}
+            data-working={pit.elapsed >= 1.5 && pit.elapsed < 1.5 + pit.duration}
+            aria-label="Pit stop timing"
+          >
+            <header>
+              <b>51</b>
+              <img src="/team-logos/ferrari-hq.svg" alt="Ferrari" width="22" height="26" />
+              <strong>MERAK</strong>
+              <button onClick={() => restorePit.current?.()} aria-label="@i18n:pit.closeTimer@">
+                ×
+              </button>
+            </header>
+            <div
+              className="pit-readout"
+              key={
+                pit.elapsed < 1.5
+                  ? 'entry'
+                  : pit.elapsed < 1.5 + pit.duration
+                    ? 'stop'
+                    : 'exit'
+              }
+            >
+              <span>
+                {pit.elapsed < 1.5
+                  ? 'IN PIT'
+                  : pit.elapsed < 1.5 + pit.duration
+                    ? 'STOP TIME'
+                    : 'PIT EXIT'}
+              </span>
+              <b>
+                {(pit.elapsed < 1.5
+                  ? pit.elapsed
+                  : Math.min(pit.duration, pit.elapsed - 1.5)
+                ).toFixed(1)}
+              </b>
+            </div>
+            <small>
+              IN PIT <time>{pit.elapsed.toFixed(1)} s</time>
+            </small>
+          </aside>
+        )}
+
+        {toast && (
+          <div className="cockpit-toast" role="status">
+            {toast}
+          </div>
+        )}
+
+        {telemetry && (
+          <div className="fps-monitor">
+            TELEMETRY{' '}
+            <b title="@i18n:ui.browserRequestanimationframeRateNotActualGpuFrameRate@">
+              {fps || '—'} Hz / rAF
+            </b>
+            <button onClick={() => toggleTelemetry(false)}>EXIT / T</button>
+          </div>
+        )}
+
+        <dialog
+          ref={dialog}
+          className="tower-dialog"
+          data-maximized={maximized ? 'true' : undefined}
+          onCancel={e => {
+            e.preventDefault()
+            close()
+          }}
+          onClose={() => {
+            if (minimizingToDock.current) {
+              minimizingToDock.current = false
+              setOpen(false)
+              return
+            }
+            clearAsyncShell()
+            setOpen(false)
+            minimizedRef.current = false
+            setMinimized(false)
+            setMaximized(false)
+            if (closing.current) clearTimeout(closing.current)
+            closing.current = null
+            if (minimizing.current) clearTimeout(minimizing.current)
+            minimizing.current = null
+          }}
+          onClick={e => {
+            if (e.target === e.currentTarget) close()
+          }}
+        >
+          <div className="tower-panel">
+            <header
+              className="tower-chrome"
+              onDoubleClick={e => {
+                if ((e.target as HTMLElement).closest('button')) return
+                setMaximized(v => !v)
+              }}
+            >
+              <div className="tower-leds">
+                <button
+                  type="button"
+                  className="tower-led is-red"
+                  onClick={close}
+                  aria-label="@i18n:ui.closeCommandPalette@"
+                  title={t('ui.closeCommandPalette')}
+                >
+                  <svg viewBox="0 0 8 8" aria-hidden="true">
+                    <path
+                      d="M2 2L6 6M6 2L2 6"
+                      stroke="currentColor"
+                      strokeWidth="1.25"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="tower-led is-amber"
+                  onClick={minimize}
+                  aria-label="@i18n:terminal.minimize@"
+                  title={t('terminal.minimize')}
+                >
+                  <svg viewBox="0 0 8 8" aria-hidden="true">
+                    <path
+                      d="M1.75 4H6.25"
+                      stroke="currentColor"
+                      strokeWidth="1.25"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="tower-led is-green"
+                  onClick={() => setMaximized(v => !v)}
+                  aria-label={maximized ? '@i18n:terminal.restore@' : '@i18n:terminal.maximize@'}
+                  title={maximized ? t('terminal.restore') : t('terminal.maximize')}
+                >
+                  <svg viewBox="0 0 8 8" aria-hidden="true">
+                    {maximized ? (
+                      <path
+                        d="M1.5 4.2H4.2V1.5Z M6.5 3.8H3.8V6.5Z"
+                        fill="currentColor"
+                      />
+                    ) : (
+                      <path
+                        d="M1.7 4.7V1.7H4.7Z M6.3 3.3V6.3H3.3Z"
+                        fill="currentColor"
+                      />
+                    )}
+                  </svg>
+                </button>
+              </div>
+
+              <div className="tower-title" data-i18n="off">
+                <span>TOWER CONTROL // {identity.label}</span>
+                <small data-admin={isAdmin ? 'true' : undefined}>
+                  {isAdmin ? 'ENGINEER' : 'PADDOCK · 51'}
+                </small>
+              </div>
+
+              <div className="tower-chrome-right">
+                <time className="tower-clock" data-i18n="off">
+                  CST {clock}
+                </time>
+                <button type="button" onClick={close} aria-label="@i18n:ui.closeCommandPalette@">
+                  ESC
+                </button>
+              </div>
+            </header>
+
+            <div
+              ref={transcript}
+              className="tower-screen"
+              role="log"
+              aria-label={t('terminal.output')}
+              onClick={() => {
+                if (!window.getSelection()?.toString()) input.current?.focus()
+              }}
+            >
+              <div className="tower-history">
+                {lines.map((line, index) => renderTermLine(line, index))}
+
+                {spinner && (
+                  <div className="tower-log-line tower-spinner" data-i18n="off">
+                    <span data-tone="cyan" data-bold="true">
+                      {BRAILLE_FRAMES[spinner.frame]}{' '}
+                    </span>
+                    <span data-tone="muted">{spinner.label}</span>
+                  </div>
+                )}
+
+                {liveLines && (
+                  <div className="tower-live-frame" data-i18n="off">
+                    <div className="tower-live-bar">
+                      <span data-tone="cyan" data-bold="true">
+                        ● {liveMode === 'watch' ? 'LIVE TIMING FEED' : 'PADDOCK RADAR SWEEP'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation()
+                          clearAsyncShell()
+                          input.current?.focus()
+                        }}
+                      >
+                        STOP (^C)
+                      </button>
+                    </div>
+                    {liveLines.map((line, index) => renderTermLine(line, index))}
+                  </div>
+                )}
+              </div>
+
+              <div className="tower-prompt-row" data-shake={shaking ? 'true' : undefined}>
+                <label className="tower-prompt" htmlFor="tower-command" data-i18n="off">
+                  <span data-tone={isAdmin ? 'amber' : 'cyan'} data-bold="true">
+                    {identity.label}
+                  </span>
+                  <span data-tone="blue">{cwd}</span>
+                  {isAdmin && (
+                    <span className="tower-prompt-pill" data-tone="amber">
+                      ENGINEER
+                    </span>
+                  )}
+                  {currentRaceStatus && (
+                    <span className="tower-prompt-pill" data-tone={currentRaceStatus.tone}>
+                      {currentRaceStatus.text}
+                    </span>
+                  )}
+                  <span
+                    className="tower-prompt-arrow"
+                    data-tone={exitCode === 0 ? 'green' : 'red'}
+                    data-bold="true"
+                  >
+                    {identity.glyph}
+                  </span>
+                </label>
+
+                <div
+                  className="tower-input-wrap"
+                  data-empty={!query ? 'true' : undefined}
+                  data-native-caret={!showBlockCursor ? 'true' : undefined}
+                >
+                  <div className="tower-input-mirror" aria-hidden="true" data-i18n="off">
+                    <span className="tower-typed">{query}</span>
+                    {showBlockCursor && (
+                      <span className={`tower-block-cursor${inputFocused ? ' is-focused' : ''}`} />
+                    )}
+                    {autocomplete.ghost && <span className="tower-ghost">{autocomplete.ghost}</span>}
+                  </div>
+                  <input
+                    id="tower-command"
+                    spellCheck={false}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    ref={input}
+                    role="combobox"
+                    aria-label="@i18n:ui.searchTowerCommands@"
+                    aria-controls="tower-results"
+                    aria-expanded={showDrawer}
+                    aria-activedescendant={
+                      showDrawer && filteredCommands[picked] ? `tower-option-${picked}` : undefined
+                    }
+                    value={query}
+                    placeholder={
+                      liveMode !== 'shell'
+                        ? t('terminal.watchActive')
+                        : t('terminal.placeholder')
+                    }
+                    onFocus={e => {
+                      setInputFocused(true)
+                      updateCaretPosition(e.currentTarget)
+                    }}
+                    onBlur={() => setInputFocused(false)}
+                    onClick={e => updateCaretPosition(e.currentTarget)}
+                    onKeyUp={e => updateCaretPosition(e.currentTarget)}
+                    onSelect={e => updateCaretPosition(e.currentTarget)}
+                    onCompositionStart={() => setComposing(true)}
+                    onCompositionEnd={e => {
+                      setComposing(false)
+                      updateCaretPosition(e.currentTarget)
+                    }}
+                    onChange={e => {
+                      setQuery(e.target.value)
+                      setPicked(0)
+                      setHistoryIndex(-1)
+                      updateCaretPosition(e.currentTarget)
+                    }}
+                    onKeyDown={handleInputKeyDown}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {!showDrawer && liveMode === 'shell' && (
+              <div className="tower-quickbar" data-i18n="off">
+                {QUICK_CHIP_IDS.map(id => {
+                  const cmd = allCommands.find(c => c.id === id)
+                  if (!cmd) return null
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      className="tower-chip"
+                      onClick={() => executeCommandItem(cmd)}
+                    >
+                      {id}
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  className="tower-chip is-all"
+                  onClick={() => {
+                    setShowAllCommands(true)
+                    setPicked(0)
+                    input.current?.focus()
+                  }}
+                >
+                  ALL ({allCommands.length})
+                </button>
+              </div>
+            )}
+
+            {showDrawer && (
+              <div id="tower-results" role="listbox" aria-label="@i18n:ui.availableCommands@">
+                {filteredCommands.map((command, i) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={picked === i}
+                    id={`tower-option-${i}`}
+                    key={command.id}
+                    onPointerMove={() => setPicked(i)}
+                    onClick={() => executeCommandItem(command)}
+                  >
+                    <code>{command.id}</code>
+                    <b>{command.label}</b>
+                    <span>{command.hint}</span>
+                  </button>
+                ))}
+                {!filteredCommands.length && (
+                  <p className="tower-no-match">{"@i18n:ui.noCommandsFound@"}</p>
+                )}
+              </div>
+            )}
+
+            <footer className="tower-statusbar">
+              <div className="tower-status-pills" data-i18n="off">
+                <span className="tower-mode-pill" data-mode={liveMode}>
+                  {liveMode.toUpperCase()}
+                </span>
+                <span className="tower-cwd-pill">{cwd}</span>
+                <span className="tower-exit-pill" data-err={exitCode !== 0 ? 'true' : undefined}>
+                  EXIT {exitCode}
+                </span>
+                {showAllCommands && !query.trim() && (
+                  <button
+                    type="button"
+                    className="tower-drawer-close"
+                    onClick={() => setShowAllCommands(false)}
+                  >
+                    HIDE LIST
+                  </button>
+                )}
+              </div>
+              <span className="tower-status-hint">
+                {liveMode !== 'shell' ? '@i18n:terminal.watchActive@' : '@i18n:terminal.statusHint@'}
+              </span>
+            </footer>
+          </div>
+        </dialog>
+      </>
+    </Localized>
+  )
 }

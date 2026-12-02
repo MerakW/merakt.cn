@@ -44,7 +44,7 @@ export default function AircraftPortrait({ flight, detailed = false, animate = f
     {detailed && <><span className="aircraft-sky" aria-hidden="true"><span className="aircraft-stars" /><span className="aircraft-clouds" /><span className="aircraft-clouds aircraft-clouds-near" /></span><span className="aircraft-heading"><span><small>AIRCRAFT</small><strong><AircraftLabel aircraft={flight.aircraft} light /></strong></span><span className="aircraft-registration">{flight.registration || ''}</span></span></>}
     <span className="aircraft-window"><span className="aircraft-canvas">
       {loadedFile !== imageSource && <AircraftSkeleton />}
-      <img ref={image} src={imageSource} width="1600" height="800" loading="lazy" decoding="async" style={{ opacity: loadedFile === imageSource ? 1 : 0 }} alt={detailed ? `${flight.aircraft} · ${t(model.livery)}${model.family ? ' '+t("ui.approximateAircraftIllustration") : ''}` : ''} onLoad={() => setLoadedFile(imageSource)} onError={() => setFailed(true)} />
+      <img ref={image} src={imageSource} width="1600" height="800" loading="lazy" decoding="async" style={{ opacity: loadedFile === imageSource ? 1 : 0 }} alt={detailed ? `${flight.aircraft} · ${t(model.livery)}` : ''} onLoad={() => setLoadedFile(imageSource)} onError={() => setFailed(true)} />
       {lights && <AircraftLights key={model.file} layout={lights} />}
     </span></span>
   </span></Localized>

@@ -7,7 +7,8 @@
 .masthead-note>span { font:300 62px/.8 var(--body); color:var(--blue); }
 .masthead-note p { margin:0; font-size:12px; line-height:1.9; }
 .masthead-note p span { color:var(--muted); font-size:11px; }
-.flight-ticket { display:grid; grid-template-columns:minmax(0,1fr) 248px; border-radius:12px; filter:drop-shadow(0 12px 18px #15235f0a); animation:ticket-enter .65s cubic-bezier(.2,.7,.2,1) both; }
+.flight-ticket { display:grid; grid-template-columns:minmax(0,1fr) 248px; border-radius:12px; margin-bottom:24px; filter:drop-shadow(0 12px 18px #15235f0a); animation:ticket-enter .65s cubic-bezier(.2,.7,.2,1) both; }
+.empty-board { margin-bottom:24px; }
 .departure-board { position:relative; padding:25px 34px 27px; background:var(--blue); color:var(--paper); border-radius:12px 0 0 12px; overflow:hidden; }
 .departure-board::before { content:''; position:absolute; width:410px; height:410px; border:1px solid #ffffff0d; border-radius:50%; right:-245px; top:-230px; box-shadow:0 0 0 45px #ffffff05,0 0 0 90px #ffffff04; pointer-events:none; }
 .departure-topline { position:relative; display:flex; justify-content:space-between; align-items:center; gap:16px; padding-bottom:16px; border-bottom:1px solid #ffffff35; }

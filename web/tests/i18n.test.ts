@@ -159,3 +159,23 @@ test('coded references work inside composed labels and preserve authored interpo
   assert.equal(translate('@i18n:missing.key@','en'),'@i18n:missing.key@')
   assert.equal(translate('@i18n:nav.home:%broken@','en'),'@i18n:nav.home:%broken@')
 })
+
+test('Localized unwraps Flight react.lazy nodes and nested lazy chunks during SSR', () => {
+  const lazy = (resolve: () => unknown) => ({
+    $$typeof: Symbol.for('react.lazy'),
+    _payload: resolve,
+    _init: (fn: () => unknown) => fn(),
+  }) as unknown as ReturnType<typeof h>
+  const nestedTree = lazy(() =>
+    h('main', null,
+      h('h1', null, '@i18n:home.greeting@'),
+      lazy(() => h('span', { title: '@i18n:ui.serviceAvailability@' }, '@i18n:ui.serviceAvailability@')),
+    ),
+  )
+  for (const [locale, catalog] of [['zh-CN', chinese], ['en', english]] as const) {
+    const html = renderToStaticMarkup(h(LocaleProvider, { locale }, h(Localized, null, nestedTree)))
+    assert.ok(html.includes(catalog['home.greeting']), `${locale} greeting missing`)
+    assert.ok(html.includes(catalog['ui.serviceAvailability']), `${locale} serviceAvailability missing`)
+    assert.doesNotMatch(html, /@i18n:/)
+  }
+})

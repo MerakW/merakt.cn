@@ -66,7 +66,7 @@ export default async function Home() {
     <section className="home-flight-section" aria-labelledby="home-flight-heading">
       <div className="section-heading"><div><h2 id="home-flight-heading"><span>BETWEEN CITIES</span>{"@i18n:home.betweenCities@"}</h2><p>{"@i18n:home.flightDescription@"}</p></div><a className="quiet-link" href="/flights">{"@i18n:ui.exploreTheFlightLog@ "}<ArrowIcon direction="up-right" /></a></div>
       <HomeFlights featured={featured} recent={recentFlights} airports={airports}>
-        {stats.count > 0 ? <div className="home-flight-overview"><FlightCounter km={stats.totalKm} flights={stats.count} airports={stats.airports.length} airlines={stats.airlineCount} distanceCount={stats.distanceCount}/><RouteMap flights={completed} airports={airports} overview /></div> : <p className="home-flights-empty">{"@i18n:ui.flightsAreBeingOrganizedTheyWillAppearHere@"}</p>}
+        {stats.count > 0 ? <div className="home-flight-overview"><FlightCounter km={stats.totalKm} flights={stats.count} airports={stats.airports.length} airlines={stats.airlineCount}/><RouteMap flights={completed} airports={airports} overview /></div> : <p className="home-flights-empty">{"@i18n:ui.flightsAreBeingOrganizedTheyWillAppearHere@"}</p>}
       </HomeFlights>
     </section>
     {latestPhotos.length > 0 && <HomeGallery albums={latestPhotos} total={albums.length}/> }

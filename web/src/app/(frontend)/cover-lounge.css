@@ -141,7 +141,7 @@
 .fact-tally strong{font:500 54px/1 var(--display);color:var(--blue)}
 .fact-tally>span{font-size:11px;color:var(--muted)}
 .fact-card footer{border-top:1px solid #c7d6e8;padding-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:9px;color:var(--muted)}
-.fact-barcode{width:40px;height:18px;flex:none;opacity:.5;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 5px,transparent 5px 7px)}
+.fact-barcode{width:40px;height:18px;flex:none;margin-left:auto;opacity:.5;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 5px,transparent 5px 7px)}
 .fact-carrier{background:#dceef6;transform:rotate(-.7deg)}
 .fact-aircraft{background:#fff;transform:rotate(.5deg)}
 .fact-tail{background:#e8edff;border-top:3px solid var(--blue);transform:rotate(-.4deg)}
