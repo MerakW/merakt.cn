@@ -209,6 +209,28 @@ export default function PaddockStandby({
     return () => window.removeEventListener('merak-track-status', syncTrack)
   }, [])
 
+  // Prewarm the tiny MERAK subset font during idle time after initial page load
+  useEffect(() => {
+    if (previewMode || !document.fonts?.load) return
+    let idleId: number | undefined
+    const warmup = () => {
+      void document.fonts.load('900 26px "Archivo MERAK"', 'MERAK').catch(() => {})
+    }
+    const timer = setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(warmup, { timeout: 3000 })
+      } else {
+        warmup()
+      }
+    }, 4000)
+    return () => {
+      clearTimeout(timer)
+      if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId)
+      }
+    }
+  }, [previewMode])
+
   // Listen for manual open event from TowerControl (⌘K)
   useEffect(() => {
     if (previewMode) return
