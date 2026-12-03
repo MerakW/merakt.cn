@@ -5,11 +5,13 @@ import type { TowerBox } from '../src/lib/pit-lane'
 import {
   BOOT_ART,
   buildAdminStatsLines,
+  buildAtisLines,
   buildAuthBannerLines,
   buildBootLines,
   buildCatLines,
   buildFlightSummaryLines,
   buildHistoryLines,
+  buildLiveMetarLines,
   buildLsLines,
   buildManLines,
   buildMetarLines,
@@ -406,4 +408,61 @@ test('easter eggs produce valid ASCII art, safe outputs and track discoveries', 
   assert.ok(unlock.spans.some(s => s.text.includes(`2/${EASTER_EGG_IDS.length}`)))
   const status = buildSecretsStatusLines(discovered)
   assert.equal(status.length, 1 + EASTER_EGG_IDS.length)
+})
+
+test('live METAR and ATIS builders format reports and support autocomplete', () => {
+  const metarLines = buildLiveMetarLines(
+    {
+      station: 'ZSHC',
+      fetchedAt: '2026-12-03T13:00:00.000Z',
+      cached: false,
+      offline: false,
+      source: 'aviationweather.gov',
+      metarRaw: 'ZSHC 031300Z 06010KT CAVOK 20/12 Q1018 NOSIG',
+      tafRaw: 'TAF ZSHC 031100Z 0312/0418 06008KT CAVOK',
+      metarSummary: {
+        station: 'ZSHC',
+        observedAt: '031300Z',
+        wind: '060° 10 kt',
+        visibility: 'CAVOK (>=10 km)',
+        clouds: 'CAVOK',
+        tempC: 20,
+        dewpointC: 12,
+        qnh: 'Q1018 (30.06 inHg)',
+        flightCategory: 'VFR',
+      },
+    },
+    { watch: true, includeTaf: true, now: Date.UTC(2026, 11, 3, 13, 0, 5) },
+  )
+  const metarText = metarLines.map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(metarText.includes('METAR ZSHC 031300Z [VFR] [AUTO 5M]'))
+  assert.ok(metarText.includes('Wind 060° 10 kt'))
+  assert.ok(metarText.includes('TAF ZSHC'))
+
+  const atisLines = buildAtisLines({
+    station: 'ZSHC',
+    fetchedAt: '2026-12-03T13:00:00.000Z',
+    cached: false,
+    offline: false,
+    source: 'aviationweather.gov',
+    metarRaw: 'ZSHC 031300Z 06010KT CAVOK 20/12 Q1018 NOSIG',
+    metarSummary: null,
+    atis: {
+      station: 'ZSHC',
+      source: 'derived-metar',
+      label: 'DERIVED FROM LIVE METAR',
+      infoCode: 'A',
+      frequency: '127.250 MHz',
+      runways: '06 / 07',
+      text: 'ZSHC (HANGZHOU XIAOSHAN) ATIS INFO A 031300Z.',
+    },
+  })
+  const atisText = atisLines.map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(atisText.includes('ATIS  ZSHC INFO A [DERIVED FROM LIVE METAR]'))
+  assert.ok(atisText.includes('127.250 MHz'))
+  assert.ok(atisText.includes('06 / 07'))
+
+  assert.ok(buildManLines('atis').some(l => l.spans.some(s => s.text.includes('atis [ICAO]'))))
+  assert.equal(getAutocomplete('metar kj', ['metar', 'atis'], []).bestMatch, 'metar KJFK')
+  assert.equal(getAutocomplete('atis zs', ['metar', 'atis'], []).bestMatch, 'atis ZSHC')
 })

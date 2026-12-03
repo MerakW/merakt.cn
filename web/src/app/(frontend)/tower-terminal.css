@@ -373,6 +373,11 @@ html[data-cockpit=flight] .tower-launch kbd{
   font-size:10px;
   letter-spacing:.06em;
 }
+.tower-live-actions{
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
 .tower-live-bar button{
   border:1px solid var(--term-red);
   border-radius:3px;
@@ -385,6 +390,14 @@ html[data-cockpit=flight] .tower-launch kbd{
 .tower-live-bar button:hover{
   background:var(--term-red);
   color:#fff;
+}
+.tower-live-bar button.is-refresh{
+  border-color:var(--term-cyan);
+  color:var(--term-cyan);
+}
+.tower-live-bar button.is-refresh:hover{
+  background:var(--term-cyan);
+  color:var(--term-bg);
 }
 
 /* Inline Starship Prompt & Custom Block Cursor */
@@ -553,6 +566,9 @@ html[data-cockpit=flight] .tower-launch kbd{
   font:10px/1.3 var(--mono);
   cursor:pointer;
   white-space:nowrap;
+}
+.tower-dock-action + .tower-dock-action{
+  margin-left:0;
 }
 .tower-dock-action:hover{
   border-color:var(--term-red);
@@ -750,6 +766,7 @@ html[data-cockpit=flight] .tower-launch kbd{
   border-color:var(--term-amber);
 }
 .tower-mode-pill[data-mode=radar],
+.tower-mode-pill[data-mode=metar],
 .tower-mode-pill[data-mode=flyby],
 .tower-mode-pill[data-mode=matrix],
 .tower-mode-pill[data-mode=sl],

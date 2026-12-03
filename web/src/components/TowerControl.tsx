@@ -2,6 +2,11 @@
 import Localized, { useLocale, useTranslator } from '@/components/Localized'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
+import {
+  DEFAULT_WEATHER_STATION,
+  normalizeIcao,
+  type AviationWeatherPayload,
+} from '@/lib/aviation-weather'
 import { copyFrequency, setFlightDeck, setTheme, setTelemetry as toggleTelemetry } from '@/lib/cockpit'
 import { localeCookie } from '@/lib/i18n/core'
 import { loginWithPasskey, passkeyError } from '@/lib/passkey-client'
@@ -35,11 +40,13 @@ import {
 } from '@/lib/tower-eggs'
 import {
   buildAdminStatsLines,
+  buildAtisLines,
   buildAuthBannerLines,
   buildBootLines,
   buildCatLines,
   buildFlightSummaryLines,
   buildHistoryLines,
+  buildLiveMetarLines,
   buildLsLines,
   buildManLines,
   buildMetarLines,
@@ -128,7 +135,8 @@ export default function TowerControl({
 
   const [lines, setLines] = useState<TermLine[]>([])
   const [liveLines, setLiveLines] = useState<TermLine[] | null>(null)
-  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar' | 'flyby' | 'matrix' | 'lights' | 'sl' | 'mayday'>('shell')
+  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'metar' | 'radar' | 'flyby' | 'matrix' | 'lights' | 'sl' | 'mayday'>('shell')
+  const [metarWatchStation, setMetarWatchStation] = useState(DEFAULT_WEATHER_STATION)
   const [spinner, setSpinner] = useState<{ frame: number; label: string } | null>(null)
   const [pit, setPit] = useState<{ elapsed: number; duration: number; closing?: boolean } | null>(null)
   const [open, setOpen] = useState(false)
@@ -195,6 +203,12 @@ export default function TowerControl({
   const lightsTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const spinnerInterval = useRef<ReturnType<typeof setInterval> | null>(null)
   const watchInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const metarWatchInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const metarWatchConfigRef = useRef<{ station: string; includeTaf: boolean }>({
+    station: DEFAULT_WEATHER_STATION,
+    includeTaf: false,
+  })
+  const metarAbortRef = useRef<AbortController | null>(null)
   const radarInterval = useRef<ReturnType<typeof setInterval> | null>(null)
   const animInterval = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -249,6 +263,14 @@ export default function TowerControl({
     if (watchInterval.current) {
       clearInterval(watchInterval.current)
       watchInterval.current = null
+    }
+    if (metarWatchInterval.current) {
+      clearInterval(metarWatchInterval.current)
+      metarWatchInterval.current = null
+    }
+    if (metarAbortRef.current) {
+      metarAbortRef.current.abort()
+      metarAbortRef.current = null
     }
     if (radarInterval.current) {
       clearInterval(radarInterval.current)
@@ -410,6 +432,258 @@ export default function TowerControl({
     renderFrame()
     watchInterval.current = setInterval(renderFrame, 1000)
   }, [clearAsyncShell, getRaceViewNow, pitNames])
+
+  const fetchWeatherData = useCallback(
+    async (opts: { station: string; includeTaf?: boolean; includeAtis?: boolean; refresh?: boolean }) => {
+      metarAbortRef.current?.abort()
+      const controller = new AbortController()
+      metarAbortRef.current = controller
+      const params = new URLSearchParams({ station: opts.station })
+      if (opts.includeTaf) params.set('taf', '1')
+      if (opts.includeAtis) params.set('atis', '1')
+      if (opts.refresh) params.set('refresh', '1')
+      const res = await fetch(`/api/metar?${params.toString()}`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        throw new Error(body?.error || `HTTP ${res.status}`)
+      }
+      return (await res.json()) as AviationWeatherPayload
+    },
+    [],
+  )
+
+  const pollMetarWatchFrame = useCallback(
+    async (refresh = false) => {
+      const { station, includeTaf } = metarWatchConfigRef.current
+      try {
+        const payload = await fetchWeatherData({ station, includeTaf, refresh })
+        if (!payload.offline && payload.metarRaw) {
+          setLiveLines(buildLiveMetarLines(payload, { watch: true, includeTaf, now: Date.now() }))
+          return
+        }
+        setLiveLines([
+          makeLine(
+            [
+              { text: `[METAR ${station}] `, tone: 'amber', bold: true },
+              {
+                text: `${payload.error ?? 'Live feed unavailable'} · showing Paddock telemetry fallback`,
+                tone: 'muted',
+              },
+            ],
+            { noTranslate: true },
+          ),
+          ...buildMetarLines(getRaceViewNow(Date.now()), Date.now(), station),
+        ])
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setLiveLines([
+          makeLine(
+            [
+              { text: `[METAR ${station}] `, tone: 'amber', bold: true },
+              {
+                text: `${err instanceof Error ? err.message : 'Weather request failed'} · Paddock fallback active`,
+                tone: 'muted',
+              },
+            ],
+            { noTranslate: true },
+          ),
+          ...buildMetarLines(getRaceViewNow(Date.now()), Date.now(), station),
+        ])
+      }
+    },
+    [fetchWeatherData, getRaceViewNow],
+  )
+
+  const startMetarWatch = useCallback(
+    (station = DEFAULT_WEATHER_STATION, includeTaf = false) => {
+      clearAsyncShell()
+      metarWatchConfigRef.current = { station, includeTaf }
+      setMetarWatchStation(station)
+      setLiveMode('metar')
+      setLiveLines([
+        makeLine(
+          [
+            { text: 'METAR ', tone: 'cyan', bold: true },
+            { text: `${station} `, tone: 'blue', bold: true },
+            { text: '[CONNECTING NOAA FEED...]', tone: 'amber' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      void pollMetarWatchFrame(true)
+      metarWatchInterval.current = setInterval(() => {
+        void pollMetarWatchFrame(true)
+      }, 5 * 60 * 1000)
+    },
+    [clearAsyncShell, pollMetarWatchFrame],
+  )
+
+  const parseWeatherArgs = useCallback((rawArgs: string[]) => {
+    let watch = false
+    let includeTaf = false
+    let includeAtis = false
+    let refresh = false
+    let station = DEFAULT_WEATHER_STATION
+    let invalidToken: string | null = null
+    let seenStation = false
+
+    for (const token of rawArgs) {
+      const lower = token.toLowerCase()
+      if (lower === '--watch' || lower === '-w' || lower === 'watch') {
+        watch = true
+      } else if (lower === '--taf' || lower === '-t' || lower === 'taf') {
+        includeTaf = true
+      } else if (lower === '--atis' || lower === '-a') {
+        includeAtis = true
+      } else if (lower === '--refresh' || lower === '-r' || lower === 'refresh') {
+        refresh = true
+      } else if (!lower.startsWith('-') && !seenStation) {
+        seenStation = true
+        const normalized = normalizeIcao(token)
+        if (!normalized) invalidToken = token
+        else station = normalized
+      }
+    }
+
+    return { station, watch, includeTaf, includeAtis, refresh, invalidToken }
+  }, [])
+
+  const runAsyncWeatherLookup = useCallback(
+    async (
+      spinnerLabel: string,
+      opts: { station: string; includeTaf?: boolean; includeAtis?: boolean; refresh?: boolean },
+      renderSuccess: (payload: AviationWeatherPayload) => TermLine[],
+    ) => {
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      if (!prefersReducedMotion()) {
+        let frame = 0
+        setSpinner({ frame: 0, label: spinnerLabel })
+        spinnerInterval.current = setInterval(() => {
+          frame = (frame + 1) % BRAILLE_FRAMES.length
+          setSpinner({ frame, label: spinnerLabel })
+        }, 60)
+      }
+      try {
+        const payload = await fetchWeatherData(opts)
+        if (spinnerInterval.current) {
+          clearInterval(spinnerInterval.current)
+          spinnerInterval.current = null
+        }
+        setSpinner(null)
+        if (!payload.offline && (payload.metarRaw || payload.atis)) {
+          setExitCode(0)
+          appendLines(renderSuccess(payload))
+          return
+        }
+        setExitCode(0)
+        appendLines([
+          makeLine(
+            [
+              { text: '[WEATHER] ', tone: 'amber', bold: true },
+              {
+                text: `${payload.error ?? 'Live aviation weather unavailable'} — fallback:`,
+                tone: 'muted',
+              },
+            ],
+            { noTranslate: true },
+          ),
+          ...buildMetarLines(getRaceViewNow(Date.now()), Date.now(), opts.station),
+        ])
+      } catch (err) {
+        if (spinnerInterval.current) {
+          clearInterval(spinnerInterval.current)
+          spinnerInterval.current = null
+        }
+        setSpinner(null)
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setExitCode(0)
+        appendLines([
+          makeLine(
+            [
+              { text: '[WEATHER] ', tone: 'amber', bold: true },
+              {
+                text: `${err instanceof Error ? err.message : 'Live weather fetch failed'} — fallback:`,
+                tone: 'muted',
+              },
+            ],
+            { noTranslate: true },
+          ),
+          ...buildMetarLines(getRaceViewNow(Date.now()), Date.now(), opts.station),
+        ])
+      }
+    },
+    [appendLines, fetchWeatherData, getRaceViewNow],
+  )
+
+  const runMetarCommand = useCallback(
+    async (rawArgs: string[]) => {
+      const parsed = parseWeatherArgs(rawArgs)
+      if (parsed.invalidToken) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: `metar: invalid ICAO code '${parsed.invalidToken}'. `, tone: 'red' },
+              { text: 'Expected 4-letter station (e.g. ZSHC, KJFK).', tone: 'muted' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      if (parsed.watch) {
+        startMetarWatch(parsed.station, parsed.includeTaf)
+        return
+      }
+      await runAsyncWeatherLookup(
+        `Polling ${parsed.station} METAR...`,
+        {
+          station: parsed.station,
+          includeTaf: parsed.includeTaf,
+          includeAtis: parsed.includeAtis,
+          refresh: parsed.refresh,
+        },
+        payload => [
+          ...buildLiveMetarLines(payload, { includeTaf: parsed.includeTaf }),
+          ...(parsed.includeAtis ? buildAtisLines(payload) : []),
+        ],
+      )
+    },
+    [appendLines, parseWeatherArgs, runAsyncWeatherLookup, startMetarWatch, triggerShake],
+  )
+
+  const runAtisCommand = useCallback(
+    async (rawArgs: string[]) => {
+      const parsed = parseWeatherArgs(rawArgs)
+      if (parsed.invalidToken) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: `atis: invalid ICAO code '${parsed.invalidToken}'. `, tone: 'red' },
+              { text: 'Expected 4-letter station (e.g. ZSHC, KJFK).', tone: 'muted' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      await runAsyncWeatherLookup(
+        `Polling ${parsed.station} ATIS...`,
+        { station: parsed.station, includeAtis: true, refresh: parsed.refresh },
+        payload => buildAtisLines(payload),
+      )
+    },
+    [appendLines, parseWeatherArgs, runAsyncWeatherLookup, triggerShake],
+  )
 
   const startRadarMode = useCallback(() => {
     clearAsyncShell()
@@ -600,7 +874,9 @@ export default function TowerControl({
       ['  status / uptime', 'Environment, build SHA, deploy age & GP status'],
       ['  pit --status   ', 'Colorized Friends GP timing tower'],
       ['  pit --watch    ', 'Live 1s refreshing timing feed (Q / ^C exit)'],
-      ['  metar / radar  ', 'ZSHC aviation weather / ASCII apron radar'],
+      ['  metar [ICAO]   ', 'Live NOAA METAR (--watch auto 5m, --taf forecast)'],
+      ['  atis [ICAO]    ', 'Airport ATIS / FAA D-ATIS (defaults to ZSHC)'],
+      ['  radar          ', 'ASCII paddock apron radar sweep'],
       ['  ls / tree / cd ', 'Browse site routes (ls -a, tree -a, cat .secret)'],
       ['  box [TLA]      ', 'Trigger Pit Stop timer or box a friend garage'],
       ['  radio / ping   ', 'Latest Team Radio note / copy QQ frequency'],
@@ -700,12 +976,26 @@ export default function TowerControl({
     },
     {
       id: 'metar',
-      label: 'METAR ZSHC / Hangzhou Weather',
+      label: 'Live METAR Weather (ZSHC)',
       hint: '@i18n:terminal.metarHint@',
       run: () => {
-        runWithSpinner('Polling ZSHC ATIS...', () =>
-          buildMetarLines(getRaceViewNow(Date.now()), Date.now()),
-        )
+        void runMetarCommand([])
+      },
+    },
+    {
+      id: 'metar --watch',
+      label: 'Auto-Refresh METAR (5m)',
+      hint: '@i18n:terminal.metarWatchHint@',
+      run: () => {
+        startMetarWatch(DEFAULT_WEATHER_STATION, false)
+      },
+    },
+    {
+      id: 'atis',
+      label: 'Airport ATIS Broadcast (ZSHC)',
+      hint: '@i18n:terminal.atisHint@',
+      run: () => {
+        void runAtisCommand([])
       },
     },
     {
@@ -1439,7 +1729,7 @@ export default function TowerControl({
     if (Array.isArray(result) && result.length) {
       appendLines(result)
     } else if (
-      !['pit --status', 'pit --watch', 'radar', 'radio', 'contact', 'login', 'login --passkey', 'logout', 'grid-start'].includes(command.id)
+      !['pit --status', 'pit --watch', 'metar', 'metar --watch', 'atis', 'radar', 'radio', 'contact', 'login', 'login --passkey', 'logout', 'grid-start'].includes(command.id)
     ) {
       appendLines([
         makeLine(
@@ -1567,6 +1857,26 @@ export default function TowerControl({
     if (cmd === 'watch' && args[0]?.toLowerCase() === 'pit') {
       setExitCode(0)
       startWatchMode()
+      return
+    }
+
+    if (cmd === 'watch' && args[0]?.toLowerCase() === 'metar') {
+      void runMetarCommand(['--watch', ...args.slice(1)])
+      return
+    }
+
+    if (cmd === 'metar') {
+      void runMetarCommand(args)
+      return
+    }
+
+    if (cmd === 'taf') {
+      void runMetarCommand(['--taf', ...args])
+      return
+    }
+
+    if (cmd === 'atis') {
+      void runAtisCommand(args)
       return
     }
 
@@ -2352,6 +2662,12 @@ export default function TowerControl({
       return
     }
 
+    if (liveMode === 'metar' && e.key.toLowerCase() === 'r' && !query) {
+      e.preventDefault()
+      void pollMetarWatchFrame(true)
+      return
+    }
+
     if (liveMode !== 'shell' && e.key.toLowerCase() === 'q' && !query) {
       e.preventDefault()
       clearAsyncShell()
@@ -2743,7 +3059,9 @@ export default function TowerControl({
                           ●{' '}
                           {liveMode === 'watch'
                             ? 'LIVE TIMING FEED'
-                            : liveMode === 'flyby'
+                            : liveMode === 'metar'
+                              ? `METAR ${metarWatchStation} // AUTO 5M`
+                              : liveMode === 'flyby'
                               ? 'HGH TOWER // FLYBY'
                               : liveMode === 'matrix'
                                 ? 'AVIONICS BUS STREAM'
@@ -2755,16 +3073,31 @@ export default function TowerControl({
                                       ? 'FIVE-LIGHT START CHALLENGE'
                                       : 'PADDOCK RADAR SWEEP'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation()
-                            clearAsyncShell()
-                            input.current?.focus()
-                          }}
-                        >
-                          STOP (^C)
-                        </button>
+                        <div className="tower-live-actions">
+                          {liveMode === 'metar' && (
+                            <button
+                              type="button"
+                              className="is-refresh"
+                              onClick={e => {
+                                e.stopPropagation()
+                                void pollMetarWatchFrame(true)
+                                input.current?.focus()
+                              }}
+                            >
+                              REFRESH (R)
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation()
+                              clearAsyncShell()
+                              input.current?.focus()
+                            }}
+                          >
+                            STOP (^C)
+                          </button>
+                        </div>
                       </div>
                       {liveLines.map((line, index) => renderTermLine(line, index))}
                     </div>
@@ -3000,8 +3333,22 @@ export default function TowerControl({
                   <span className="tower-dock-note">
                     {liveMode === 'lights'
                       ? 'Wait for all 5 lights out, then press SPACE or ENTER'
-                      : `Active feed: ${liveMode.toUpperCase()} · press Q or ^C to return`}
+                      : liveMode === 'metar'
+                        ? `Live METAR ${metarWatchStation} (auto 5m) · press R to poll, Q or ^C to return`
+                        : `Active feed: ${liveMode.toUpperCase()} · press Q or ^C to return`}
                   </span>
+                  {liveMode === 'metar' && (
+                    <button
+                      type="button"
+                      className="tower-dock-action"
+                      onClick={() => {
+                        void pollMetarWatchFrame(true)
+                        input.current?.focus()
+                      }}
+                    >
+                      REFRESH (R)
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="tower-dock-action"

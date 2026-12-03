@@ -1,3 +1,8 @@
+import {
+  DEFAULT_WEATHER_STATION,
+  type AviationWeatherPayload,
+  type FlightCategory,
+} from './aviation-weather'
 import { formatLap, padCells, type PitState, type TowerBox, type Tyre } from './pit-lane'
 import { RACE_LAPS, raceClock, type RaceView, type Standing } from './pit-race'
 
@@ -618,6 +623,230 @@ export function buildMetarLines(
   ]
 }
 
+function categoryTone(category?: FlightCategory): TermTone {
+  switch (category) {
+    case 'VFR':
+      return 'green'
+    case 'MVFR':
+      return 'blue'
+    case 'IFR':
+      return 'red'
+    case 'LIFR':
+      return 'purple'
+    default:
+      return 'muted'
+  }
+}
+
+export function buildLiveMetarLines(
+  payload: AviationWeatherPayload,
+  options: { watch?: boolean; includeTaf?: boolean; now?: number } = {},
+): TermLine[] {
+  const station = payload.station || DEFAULT_WEATHER_STATION
+  if (payload.offline || !payload.metarRaw) {
+    return [
+      makeLine(
+        [
+          { text: `METAR ${station} `, tone: 'cyan', bold: true },
+          { text: payload.offline ? '[OFFLINE]' : '[UNAVAILABLE]', tone: 'amber', bold: true },
+          { text: ` ${payload.error ?? 'No live METAR returned.'}`, tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    ]
+  }
+
+  const summary = payload.metarSummary
+  const cat = summary?.flightCategory ?? 'UNKNOWN'
+  const statusTag = options.watch ? 'AUTO 5M' : payload.cached ? 'CACHED' : 'LIVE'
+  const statusTone: TermTone = options.watch ? 'amber' : payload.cached ? 'cyan' : 'green'
+
+  const lines: TermLine[] = [
+    makeLine(
+      [
+        { text: 'METAR ', tone: 'cyan', bold: true },
+        { text: `${station} `, tone: 'blue', bold: true },
+        ...(summary?.observedAt ? [{ text: `${summary.observedAt} `, tone: 'amber' as TermTone }] : []),
+        { text: `[${cat}] `, tone: categoryTone(cat), bold: true },
+        { text: `[${statusTag}]`, tone: statusTone },
+      ],
+      { kind: 'table', noTranslate: true },
+    ),
+    makeLine(
+      [
+        { text: '  RAW    ', tone: 'muted' },
+        { text: payload.metarRaw, tone: 'default', bold: true },
+      ],
+      { noTranslate: true },
+    ),
+  ]
+
+  if (summary) {
+    const decodeParts = [
+      summary.wind ? `Wind ${summary.wind}` : null,
+      summary.visibility ? `Vis ${summary.visibility}` : null,
+      summary.weather ? `Wx ${summary.weather}` : null,
+      summary.clouds ? `Cld ${summary.clouds}` : null,
+      summary.tempC !== null && summary.tempC !== undefined && summary.dewpointC !== null && summary.dewpointC !== undefined
+        ? `Temp ${summary.tempC}/${summary.dewpointC}°C`
+        : null,
+      summary.qnh ?? null,
+    ].filter(Boolean)
+
+    if (decodeParts.length > 0) {
+      lines.push(
+        makeLine(
+          [
+            { text: '  DECODE ', tone: 'muted' },
+            { text: decodeParts.join(' · '), tone: 'cyan' },
+          ],
+          { noTranslate: true },
+        ),
+      )
+    }
+  }
+
+  if (options.includeTaf) {
+    if (payload.tafRaw) {
+      const tafRows = payload.tafRaw
+        .split(/\r?\n/)
+        .map(r => r.trim())
+        .filter(Boolean)
+      tafRows.forEach((row, idx) => {
+        lines.push(
+          makeLine(
+            [
+              { text: idx === 0 ? '  TAF    ' : '         ', tone: 'amber', bold: idx === 0 },
+              { text: row, tone: 'default' },
+            ],
+            { noTranslate: true },
+          ),
+        )
+      })
+    } else {
+      lines.push(
+        makeLine(
+          [
+            { text: '  TAF    ', tone: 'amber', bold: true },
+            { text: 'No active TAF bulletin available for this station.', tone: 'muted' },
+          ],
+          { noTranslate: true },
+        ),
+      )
+    }
+  }
+
+  const syncStamp = new Date(options.now ?? Date.parse(payload.fetchedAt)).toISOString().slice(11, 19)
+  lines.push(
+    makeLine(
+      [
+        { text: '  FEED   ', tone: 'muted' },
+        {
+          text: options.watch
+            ? `Synced ${syncStamp}Z (${payload.source}) · Auto-refresh 5m · Press R to poll, Q/^C to stop`
+            : `${payload.source} · synced ${syncStamp}Z · try: atis ${station} | metar ${station} --watch`,
+          tone: 'dim',
+        },
+      ],
+      { noTranslate: true },
+    ),
+  )
+
+  return lines
+}
+
+export function buildAtisLines(payload: AviationWeatherPayload): TermLine[] {
+  const station = payload.station || DEFAULT_WEATHER_STATION
+  const atis = payload.atis
+  if (payload.offline || !atis) {
+    return [
+      makeLine(
+        [
+          { text: `ATIS ${station} `, tone: 'cyan', bold: true },
+          { text: payload.offline ? '[OFFLINE]' : '[UNAVAILABLE]', tone: 'amber', bold: true },
+          { text: ` ${payload.error ?? 'No ATIS broadcast available.'}`, tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    ]
+  }
+
+  const lines: TermLine[] = [
+    makeLine(
+      [
+        { text: 'ATIS  ', tone: 'cyan', bold: true },
+        { text: `${station} `, tone: 'blue', bold: true },
+        ...(atis.infoCode ? [{ text: `INFO ${atis.infoCode} `, tone: 'amber' as TermTone, bold: true }] : []),
+        {
+          text: `[${atis.label}]`,
+          tone: atis.source === 'faa-datis' ? 'green' : 'cyan',
+          bold: true,
+        },
+      ],
+      { kind: 'table', noTranslate: true },
+    ),
+  ]
+
+  if (atis.frequency || atis.runways) {
+    const ctrlParts = [
+      atis.frequency ? `Freq ${atis.frequency}` : null,
+      atis.runways ? `Active RWY ${atis.runways}` : null,
+    ].filter(Boolean)
+    lines.push(
+      makeLine(
+        [
+          { text: '  CTRL   ', tone: 'muted' },
+          { text: ctrlParts.join(' · '), tone: 'green' },
+        ],
+        { noTranslate: true },
+      ),
+    )
+  }
+
+  if (atis.arr && atis.dep) {
+    lines.push(
+      makeLine(
+        [
+          { text: '  ARR    ', tone: 'muted' },
+          { text: atis.arr, tone: 'default' },
+        ],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [
+          { text: '  DEP    ', tone: 'muted' },
+          { text: atis.dep, tone: 'default' },
+        ],
+        { noTranslate: true },
+      ),
+    )
+  } else {
+    lines.push(
+      makeLine(
+        [
+          { text: '  VOICE  ', tone: 'muted' },
+          { text: atis.text, tone: 'default' },
+        ],
+        { noTranslate: true },
+      ),
+    )
+  }
+
+  if (payload.metarRaw) {
+    lines.push(
+      makeLine(
+        [
+          { text: '  METAR  ', tone: 'dim' },
+          { text: payload.metarRaw, tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    )
+  }
+
+  return lines
+}
+
 const PUBLIC_FILE_NOTES: Record<(typeof PUBLIC_VIRTUAL_FILES)[number], { tone: TermTone; note: string }> = {
   'README.md': { tone: 'default', note: 'paddock overview & quickstart' },
   'flight-log.json': { tone: 'cyan', note: 'public logbook snapshot' },
@@ -1081,9 +1310,23 @@ const MAN_PAGES: Record<string, { synopsis: string; description: string; notes: 
     notes: 'Example: box AAA (use Tab for friend TLA completion).',
   },
   metar: {
-    synopsis: 'metar',
-    description: 'Fetch live-style ZSHC (Hangzhou Xiaoshan) aviation weather & track surface report.',
-    notes: 'Track condition mirrors the current Friends GP weather feed.',
+    synopsis: 'metar [ICAO] [--watch] [--taf]',
+    description:
+      'Fetch live NOAA Aviation Weather METAR (and optional TAF) for any ICAO station (defaults to ZSHC).',
+    notes:
+      'Pass --watch (or watch metar [ICAO]) for 5-minute auto-refresh and press R to poll immediately.',
+  },
+  atis: {
+    synopsis: 'atis [ICAO]',
+    description:
+      'Fetch live FAA D-ATIS (for K/PA/PH/TJ airports) or live METAR-derived ATIS (defaults to ZSHC).',
+    notes: 'Includes active runway estimate and tower frequency when known (e.g. ZSHC 127.250 MHz).',
+  },
+  taf: {
+    synopsis: 'taf [ICAO]',
+    description:
+      'Shortcut for metar [ICAO] --taf: fetch live METAR and terminal aerodrome forecast (defaults to ZSHC).',
+    notes: 'Data sourced from NOAA aviationweather.gov.',
   },
   radar: {
     synopsis: 'radar',
@@ -1336,6 +1579,20 @@ export function buildAdminStatsLines(stats?: TowerAdminStats): TermLine[] {
   ]
 }
 
+const COMMON_WEATHER_STATIONS = [
+  'ZSHC',
+  'ZSSS',
+  'ZSPD',
+  'ZBAA',
+  'ZGGG',
+  'VHHH',
+  'RJTT',
+  'WSSS',
+  'KJFK',
+  'KLAX',
+  'EGLL',
+] as const
+
 export function getAutocomplete(
   query: string,
   commandIds: string[],
@@ -1347,6 +1604,9 @@ export function getAutocomplete(
 
   const subPrefixes: [string, string[]][] = [
     ['box ', pitLane.map(b => b.tla)],
+    ['metar ', [...COMMON_WEATHER_STATIONS, '--watch', '--taf']],
+    ['atis ', [...COMMON_WEATHER_STATIONS]],
+    ['taf ', [...COMMON_WEATHER_STATIONS]],
     ['cd ', VIRTUAL_DIRS.map(d => d.name)],
     ['cat ', [...VIRTUAL_FILES]],
     ['theme ', ['dark', 'light']],
