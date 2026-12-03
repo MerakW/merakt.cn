@@ -108,7 +108,89 @@ def copy_regular_tree(source, destination):
     return copied
 
 
-def build_from_source(archive, release, commit, site_url):
+def beta_base_path():
+    return BASE if ENV == 'beta' else ENVIRONMENTS['beta']['base']
+
+
+def sync_maintenance(source_dir, base=None):
+    """Copy maintenance assets with world-readable modes so Nginx can serve them."""
+    if not source_dir.is_dir():
+        return
+    target = (base or BASE) / 'maintenance'
+    shutil.copytree(source_dir, target, dirs_exist_ok=True)
+    os.chmod(target, 0o755)
+    for root, dirs, files in os.walk(target, followlinks=False):
+        root_path = Path(root)
+        for name in dirs:
+            candidate = root_path / name
+            if not candidate.is_symlink() and candidate.is_dir():
+                os.chmod(candidate, 0o755)
+        for name in files:
+            candidate = root_path / name
+            if not candidate.is_symlink() and candidate.is_file():
+                os.chmod(candidate, 0o644)
+
+
+def beta_compose(beta_base, *args):
+    run('docker', 'compose', '-p', ENVIRONMENTS['beta']['project'], '-f', str(beta_base / 'deploy-compose.json'), *args)
+
+
+def is_managed_beta_running(beta_base):
+    if not (beta_base / 'deploy-compose.json').is_file():
+        return False
+    result = subprocess.run(['docker', 'inspect', ENVIRONMENTS['beta']['container']], capture_output=True, text=True)
+    if result.returncode != 0:
+        return False
+    items = json.loads(result.stdout)
+    if not items:
+        return False
+    info = items[0]
+    labels = (info.get('Config') or {}).get('Labels') or {}
+    return bool((info.get('State') or {}).get('Running')) and labels.get('com.docker.compose.project') == ENVIRONMENTS['beta']['project']
+
+
+@contextlib.contextmanager
+def lock_beta_if_needed(beta_base):
+    if ENV == 'beta' or not (beta_base / 'deploy-compose.json').is_file():
+        yield
+        return
+    lock_path = beta_base / '.deploy.lock'
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError('Beta 正在部署或刷新中，请稍后再执行正式站云端构建。') from error
+        yield
+
+
+def pause_beta_for_build(beta_base, source_dir=None):
+    if not is_managed_beta_running(beta_base):
+        return False
+    if source_dir is not None:
+        sync_maintenance(source_dir / 'scripts/maintenance', beta_base)
+    print('云端构建前暂停 Beta 站点（进入 IN PIT 维护态以释放资源）...', flush=True)
+    beta_compose(beta_base, 'stop', 'web')
+    return True
+
+
+def resume_beta_after_build(beta_base):
+    print('恢复 Beta 站点运行...', flush=True)
+    beta_compose(beta_base, 'up', '-d', 'web')
+
+
+def should_resume_beta_after_failure(beta_base, refresh_started):
+    if not refresh_started:
+        return True
+    last_refresh = beta_base / 'last-refresh.json'
+    if last_refresh.is_file():
+        state = json.loads(last_refresh.read_text())
+        if state.get('status') == 'rollback-failed':
+            return False
+    return not is_managed_beta_running(beta_base)
+
+
+def build_from_source(archive, release, commit, site_url, keep_beta_paused=False):
     if ENV not in ENVIRONMENTS:
         raise ValueError('未知的部署环境：' + str(ENV))
     validate_site_url(site_url)
@@ -120,6 +202,9 @@ def build_from_source(archive, release, commit, site_url):
     npm_cache = BASE / 'build-cache' / 'npm'
     build_container = f'merak-{ENV}-build-{secrets.token_hex(4)}'
     container_started = False
+    beta_base = beta_base_path()
+    beta_paused = False
+    build_succeeded = False
     build_script = """
 export PAYLOAD_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
 export DATABASE_URL=file:/app/.data/build.db
@@ -138,55 +223,69 @@ node --import tsx -e 'import("./src/migrations/index.ts").then(({migrations})=>r
 test -f .next/standalone/server.js
 cp -a .next/standalone/. /export/
 """.lstrip()
-    try:
-        stage.mkdir(mode=0o700, parents=True)
-        source_dir.mkdir(mode=0o700)
-        export_dir.mkdir(mode=0o700)
-        npm_cache.mkdir(parents=True, exist_ok=True)
-        unpack(archive, source_dir)
-        for required in ('package.json', 'package-lock.json', 'next.config.mjs', 'src', 'scripts'):
-            if not (source_dir / required).exists():
-                raise RuntimeError('源码构建包缺少必要文件：' + required)
-        if ENV == 'production':
-            current = BASE / 'current'
-            live_public = current / 'public'
-            if not current.is_symlink() or live_public.is_symlink() or not live_public.is_dir():
-                raise RuntimeError('正式站源码构建需要复用当前线上 public 静态素材，但未找到有效的 /opt/merak/current/public。请先通过 ./deploy.sh 完成首次正式发布。')
-            copied = copy_regular_tree(live_public, source_dir / 'public')
-            if copied == 0:
-                raise RuntimeError('正式站源码构建需要复用当前线上 public 静态素材，但未找到有效的 /opt/merak/current/public。请先通过 ./deploy.sh 完成首次正式发布。')
-        run('chown', '-R', '1000:1000', str(stage), str(npm_cache))
-        ensure_image()
-        container_started = True
-        run(
-            'docker', 'run', '--rm', '--init', '--name', build_container,
-            '--platform', 'linux/amd64',
-            '--user', '1000:1000',
-            '--memory', '1800m', '--memory-swap', '3400m', '--cpus', '2',
-            '-w', '/app',
-            '-e', 'NODE_OPTIONS=--max-old-space-size=1280',
-            '-e', 'npm_config_cache=/npm-cache',
-            '-e', 'npm_config_registry=https://registry.npmmirror.com',
-            '-e', 'npm_config_update_notifier=false',
-            '-e', 'NEXT_TELEMETRY_DISABLED=1',
-            '-e', f'GIT_SHA={commit}',
-            '-e', f'SITE_ENV={ENV}',
-            '-e', f'SERVER_URL={site_url}',
-            '-e', 'NEXT_PUBLIC_LOCAL_MEDIA=0',
-            '-v', f'{source_dir}:/app',
-            '-v', f'{npm_cache}:/npm-cache',
-            '-v', f'{export_dir}:/export',
-            IMAGE, 'bash', '-eu', '-o', 'pipefail', '-c', build_script,
-        )
-        for expected in ('server.js', 'release.json'):
-            if not (export_dir / expected).is_file():
-                raise RuntimeError('云端源码构建未生成预期产物：' + expected)
-        release.parent.mkdir(parents=True, exist_ok=True)
-        export_dir.rename(release)
-    finally:
-        if container_started:
-            subprocess.run(['docker', 'rm', '-f', build_container], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        shutil.rmtree(stage, ignore_errors=True)
+    with contextlib.ExitStack() as stack:
+        try:
+            stage.mkdir(mode=0o700, parents=True)
+            source_dir.mkdir(mode=0o700)
+            export_dir.mkdir(mode=0o700)
+            npm_cache.mkdir(parents=True, exist_ok=True)
+            unpack(archive, source_dir)
+            for required in ('package.json', 'package-lock.json', 'next.config.mjs', 'src', 'scripts'):
+                if not (source_dir / required).exists():
+                    raise RuntimeError('源码构建包缺少必要文件：' + required)
+            if ENV == 'production':
+                current = BASE / 'current'
+                live_public = current / 'public'
+                if not current.is_symlink() or live_public.is_symlink() or not live_public.is_dir():
+                    raise RuntimeError('正式站源码构建需要复用当前线上 public 静态素材，但未找到有效的 /opt/merak/current/public。请先通过 ./deploy.sh 完成首次正式发布。')
+                copied = copy_regular_tree(live_public, source_dir / 'public')
+                if copied == 0:
+                    raise RuntimeError('正式站源码构建需要复用当前线上 public 静态素材，但未找到有效的 /opt/merak/current/public。请先通过 ./deploy.sh 完成首次正式发布。')
+            run('chown', '-R', '1000:1000', str(stage), str(npm_cache))
+            ensure_image()
+            stack.enter_context(lock_beta_if_needed(beta_base))
+            beta_paused = pause_beta_for_build(beta_base, source_dir)
+            container_started = True
+            run(
+                'docker', 'run', '--rm', '--init', '--name', build_container,
+                '--platform', 'linux/amd64',
+                '--user', '1000:1000',
+                '--memory', '1800m', '--memory-swap', '3400m', '--cpus', '2', '--cpu-shares', '512',
+                '-w', '/app',
+                '-e', 'NODE_OPTIONS=--max-old-space-size=1280',
+                '-e', 'npm_config_cache=/npm-cache',
+                '-e', 'npm_config_registry=https://registry.npmmirror.com',
+                '-e', 'npm_config_update_notifier=false',
+                '-e', 'NEXT_TELEMETRY_DISABLED=1',
+                '-e', f'GIT_SHA={commit}',
+                '-e', f'SITE_ENV={ENV}',
+                '-e', f'SERVER_URL={site_url}',
+                '-e', 'NEXT_PUBLIC_LOCAL_MEDIA=0',
+                '-v', f'{source_dir}:/app',
+                '-v', f'{npm_cache}:/npm-cache',
+                '-v', f'{export_dir}:/export',
+                IMAGE, 'bash', '-eu', '-o', 'pipefail', '-c', build_script,
+            )
+            for expected in ('server.js', 'release.json'):
+                if not (export_dir / expected).is_file():
+                    raise RuntimeError('云端源码构建未生成预期产物：' + expected)
+            release.parent.mkdir(parents=True, exist_ok=True)
+            export_dir.rename(release)
+            build_succeeded = True
+        finally:
+            if container_started:
+                subprocess.run(['docker', 'rm', '-f', build_container], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            shutil.rmtree(stage, ignore_errors=True)
+            if beta_paused and (not keep_beta_paused or not build_succeeded):
+                if build_succeeded:
+                    resume_beta_after_build(beta_base)
+                else:
+                    try:
+                        resume_beta_after_build(beta_base)
+                    except Exception as resume_error:
+                        print('构建失败后恢复 Beta 站点失败：', resume_error, flush=True)
+                beta_paused = False
+    return beta_paused
 
 
 build_beta_from_source = build_from_source
@@ -294,29 +393,41 @@ def activate(archive, digest, release_id, site_url, source=False, commit=None):
     release = BASE / 'releases' / release_id
     if release.exists():
         raise RuntimeError('版本目录已存在；不会覆盖。')
-    if source:
-        build_from_source(archive, release, commit, site_url)
-    else:
-        release.mkdir(parents=True)
-        unpack(archive, release)
-    for file in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs', 'release.json'):
-        if not (release / file).is_file():
-            raise RuntimeError('运行包不完整：' + file)
-    manifest = json.loads((release / 'release.json').read_text())
-    if manifest.get('environment', 'production') != ENV:
-        raise RuntimeError('运行包的构建环境与部署环境不符。')
-    if source and manifest.get('commit') != commit:
-        raise RuntimeError('源码构建产物的提交号与预期不符。')
-    setup(site_url)
-    if ENV == 'beta':
-        tools = beta_tools(release)
-        run('chown', '-R', '1000:1000', str(release))
-        tools.refresh(candidate=release, locked=True, beta=BASE)
-        print('Beta 发布及数据快照刷新成功：', release_id)
-        return
-    maintenance = release / 'maintenance'
-    if maintenance.is_dir():
-        shutil.copytree(maintenance, BASE / 'maintenance', dirs_exist_ok=True)
+    beta_paused = False
+    refresh_started = False
+    try:
+        if source:
+            beta_paused = build_from_source(
+                archive, release, commit, site_url, keep_beta_paused=(ENV == 'beta'),
+            )
+        else:
+            release.mkdir(parents=True)
+            unpack(archive, release)
+        for file in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs', 'release.json'):
+            if not (release / file).is_file():
+                raise RuntimeError('运行包不完整：' + file)
+        manifest = json.loads((release / 'release.json').read_text())
+        if manifest.get('environment', 'production') != ENV:
+            raise RuntimeError('运行包的构建环境与部署环境不符。')
+        if source and manifest.get('commit') != commit:
+            raise RuntimeError('源码构建产物的提交号与预期不符。')
+        setup(site_url)
+        if ENV == 'beta':
+            sync_maintenance(release / 'maintenance', BASE)
+            tools = beta_tools(release)
+            run('chown', '-R', '1000:1000', str(release))
+            refresh_started = True
+            tools.refresh(candidate=release, locked=True, beta=BASE)
+            print('Beta 发布及数据快照刷新成功：', release_id)
+            return
+    except BaseException:
+        if ENV == 'beta' and beta_paused and should_resume_beta_after_failure(BASE, refresh_started):
+            try:
+                resume_beta_after_build(BASE)
+            except Exception as resume_error:
+                print('部署失败后恢复 Beta 站点失败：', resume_error, flush=True)
+        raise
+    sync_maintenance(release / 'maintenance', BASE)
     run('chown', '-R', '1000:1000', str(release), str(BASE / 'data'))
     previous = str(current.resolve()) if current.is_symlink() else None
     if prior.get('status') in ('failed', 'preparing') and not prior.get('previous'):

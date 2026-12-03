@@ -1,8 +1,12 @@
+import fcntl
 import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import stat
+import subprocess
 import tarfile
 import tempfile
 import sys
@@ -142,6 +146,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('--memory 1800m', joined)
         self.assertIn('--memory-swap 3400m', joined)
         self.assertIn('--cpus 2', joined)
+        self.assertIn('--cpu-shares 512', joined)
         self.assertIn('NODE_OPTIONS=--max-old-space-size=1280', joined)
         self.assertIn('npm_config_registry=https://registry.npmmirror.com', joined)
         self.assertIn('SITE_ENV=beta', joined)
@@ -286,6 +291,284 @@ class DeploymentTests(unittest.TestCase):
         config.write_text(json.dumps({'ssh_host': 'cloud', 'site_url': 'https://beta.merakt.cn', 'ref': 'origin/main', 'assets_dir': str(assets)}))
         with self.assertRaisesRegex(ValueError, 'Beta 域名'):
             local.load_config(config)
+
+    def _build_source_archive(self, filename, extra_members=()):
+        src_archive = self.base / filename
+        members = [
+            ('package.json', b'{"name":"merak"}'),
+            ('package-lock.json', b'{}'),
+            ('next.config.mjs', b'export default {}'),
+            ('src/index.ts', b'export {}'),
+            ('scripts/start-production.mjs', b''),
+            ('scripts/maintenance/in-pit.html', b'<html>IN PIT</html>'),
+            *extra_members,
+        ]
+        with tarfile.open(src_archive, 'w:xz') as stream:
+            for member_name, data in members:
+                info = tarfile.TarInfo(member_name)
+                info.size = len(data)
+                stream.addfile(info, io.BytesIO(data))
+        return src_archive, hashlib.sha256(src_archive.read_bytes()).hexdigest()
+
+    def _docker_inspect_result(self, running=True, project='merak-beta-deploy', returncode=0):
+        payload = [{'State': {'Running': running}, 'Config': {'Labels': {'com.docker.compose.project': project}}}]
+        return subprocess.CompletedProcess(['docker', 'inspect'], returncode, stdout=json.dumps(payload), stderr='')
+
+    def test_beta_source_build_pauses_beta_syncs_maintenance_and_keeps_paused_into_refresh(self):
+        commit = 'a' * 40
+        (self.base / 'deploy-compose.json').write_text('{}')
+        src_archive, src_digest = self._build_source_archive('beta-pause.tar.xz')
+        events = []
+
+        def fake_run(*args):
+            events.append(args)
+            if args[:2] == ('docker', 'run'):
+                mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
+                export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
+                for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):
+                    (export_host / file_name).write_text('{}')
+                (export_host / 'release.json').write_text(json.dumps({'environment': 'beta', 'commit': commit}))
+                (export_host / 'maintenance').mkdir(exist_ok=True)
+                (export_host / 'maintenance/in-pit.html').write_text('<html>BUILT PIT</html>')
+
+        def fake_sub_run(cmd, **kwargs):
+            if cmd[:2] == ['docker', 'inspect']:
+                return self._docker_inspect_result(running=True, project='merak-beta-deploy')
+            events.append(tuple(cmd))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        old_umask = os.umask(0o077)
+        self.addCleanup(os.umask, old_umask)
+        with (
+            patch.object(target, 'ENV', 'beta'),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup'),
+            patch.object(target, 'run', side_effect=fake_run),
+            patch.object(target.subprocess, 'run', side_effect=fake_sub_run),
+            patch.object(target, 'beta_tools') as helper,
+        ):
+            helper.return_value.refresh.side_effect = lambda **kw: events.append(('refresh', kw))
+            target.activate(src_archive, src_digest, 'beta-pause-rel', 'https://beta.merakt.cn', source=True, commit=commit)
+
+        stop_idx = next(i for i, e in enumerate(events) if e[:2] == ('docker', 'compose') and e[-2:] == ('stop', 'web'))
+        run_idx = next(i for i, e in enumerate(events) if e[:2] == ('docker', 'run'))
+        refresh_idx = next(i for i, e in enumerate(events) if e[0] == 'refresh')
+        self.assertLess(stop_idx, run_idx)
+        self.assertLess(run_idx, refresh_idx)
+        up_calls = [e for e in events if e[:2] == ('docker', 'compose') and 'up' in e]
+        self.assertEqual(up_calls, [])
+        maint_dir = self.base / 'maintenance'
+        maint_file = maint_dir / 'in-pit.html'
+        self.assertEqual(maint_file.read_text(), '<html>BUILT PIT</html>')
+        self.assertEqual(stat.S_IMODE(maint_dir.stat().st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(maint_file.stat().st_mode), 0o644)
+
+    def test_beta_source_build_failure_recovery_paths(self):
+        commit = 'b' * 40
+        (self.base / 'deploy-compose.json').write_text('{}')
+        src_archive, src_digest = self._build_source_archive('beta-fail.tar.xz')
+
+        def make_sub_run(inspect_states):
+            idx = 0
+            def _sub(cmd, **kwargs):
+                nonlocal idx
+                if cmd[:2] == ['docker', 'inspect']:
+                    running = inspect_states[min(idx, len(inspect_states) - 1)]
+                    idx += 1
+                    return self._docker_inspect_result(running=running)
+                return subprocess.CompletedProcess(cmd, 0)
+            return _sub
+
+        # 1. docker run raises -> resumes Beta and propagates build error
+        compose_calls = []
+        def fail_build_run(*args):
+            if args[:2] == ('docker', 'compose'):
+                compose_calls.append(args[6:])
+            elif args[:2] == ('docker', 'run'):
+                raise RuntimeError('build crashed')
+
+        with (
+            patch.object(target, 'ENV', 'beta'),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'run', side_effect=fail_build_run),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run([True])),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'build crashed'):
+                target.activate(src_archive, src_digest, 'beta-fail-build', 'https://beta.merakt.cn', source=True, commit=commit)
+        self.assertEqual(compose_calls, [('stop', 'web'), ('up', '-d', 'web')])
+
+        # Helper to succeed build
+        def ok_build_run(compose_log):
+            def _run(*args):
+                if args[:2] == ('docker', 'compose'):
+                    compose_log.append(args[6:])
+                elif args[:2] == ('docker', 'run'):
+                    mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
+                    export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
+                    for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):
+                        (export_host / file_name).write_text('{}')
+                    (export_host / 'release.json').write_text(json.dumps({'environment': 'beta', 'commit': commit}))
+            return _run
+
+        # 2. setup() raises after build -> resumes Beta
+        compose_calls = []
+        with (
+            patch.object(target, 'ENV', 'beta'),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup', side_effect=RuntimeError('setup failed')),
+            patch.object(target, 'run', side_effect=ok_build_run(compose_calls)),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run([True])),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'setup failed'):
+                target.activate(src_archive, src_digest, 'beta-fail-setup', 'https://beta.merakt.cn', source=True, commit=commit)
+        self.assertEqual(compose_calls, [('stop', 'web'), ('up', '-d', 'web')])
+
+        # 3. tools.refresh() fails with failed-before-stop -> resumes Beta
+        compose_calls = []
+        (self.base / 'last-refresh.json').write_text(json.dumps({'status': 'failed-before-stop'}))
+        with (
+            patch.object(target, 'ENV', 'beta'),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup'),
+            patch.object(target, 'run', side_effect=ok_build_run(compose_calls)),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run([True, False])),
+            patch.object(target, 'beta_tools') as helper,
+        ):
+            helper.return_value.refresh.side_effect = RuntimeError('snapshot failed')
+            with self.assertRaisesRegex(RuntimeError, 'snapshot failed'):
+                target.activate(src_archive, src_digest, 'beta-fail-snap', 'https://beta.merakt.cn', source=True, commit=commit)
+        self.assertEqual(compose_calls, [('stop', 'web'), ('up', '-d', 'web')])
+
+        # 4. tools.refresh() fails with rollback-failed -> must NOT restart Beta
+        compose_calls = []
+        (self.base / 'last-refresh.json').write_text(json.dumps({'status': 'rollback-failed'}))
+        with (
+            patch.object(target, 'ENV', 'beta'),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup'),
+            patch.object(target, 'run', side_effect=ok_build_run(compose_calls)),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run([True, False])),
+            patch.object(target, 'beta_tools') as helper,
+        ):
+            helper.return_value.refresh.side_effect = RuntimeError('rollback failed')
+            with self.assertRaisesRegex(RuntimeError, 'rollback failed'):
+                target.activate(src_archive, src_digest, 'beta-fail-rb', 'https://beta.merakt.cn', source=True, commit=commit)
+        self.assertEqual(compose_calls, [('stop', 'web')])
+
+    def test_production_source_build_pauses_and_resumes_beta_and_respects_lock(self):
+        commit = 'c' * 40
+        beta_base = self.base / 'beta-env'
+        beta_base.mkdir()
+        (beta_base / 'deploy-compose.json').write_text('{}')
+        live_public = self.base / 'releases/old/public'
+        (live_public / 'images').mkdir(parents=True)
+        (live_public / 'images/hero.webp').write_bytes(b'hero')
+        src_archive, src_digest = self._build_source_archive('prod-pause.tar.xz')
+
+        def make_sub_run():
+            return lambda cmd, **kw: (
+                self._docker_inspect_result(running=True) if cmd[:2] == ['docker', 'inspect']
+                else subprocess.CompletedProcess(cmd, 0)
+            )
+
+        # 1. Production build succeeds -> stops Beta before build, resumes right after build, before prod deploy
+        events = []
+        def ok_prod_run(*args):
+            events.append(args)
+            if args[:2] == ('docker', 'run'):
+                mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
+                export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
+                for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):
+                    (export_host / file_name).write_text('{}')
+                (export_host / 'release.json').write_text(json.dumps({'environment': 'production', 'commit': commit}))
+
+        with (
+            patch.object(target, 'beta_base_path', return_value=beta_base),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'setup'),
+            patch.object(target, 'run', side_effect=ok_prod_run),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run()),
+            patch.object(target, 'compose', side_effect=lambda *a: events.append(('prod-compose', *a))),
+            patch.object(target, 'healthy', return_value=True),
+        ):
+            target.activate(src_archive, src_digest, 'prod-ok', 'https://merakt.cn', source=True, commit=commit)
+
+        beta_stop = next(i for i, e in enumerate(events) if e[:2] == ('docker', 'compose') and e[6:] == ('stop', 'web'))
+        build_run = next(i for i, e in enumerate(events) if e[:2] == ('docker', 'run'))
+        beta_up = next(i for i, e in enumerate(events) if e[:2] == ('docker', 'compose') and e[6:] == ('up', '-d', 'web'))
+        prod_stop = next(i for i, e in enumerate(events) if e == ('prod-compose', 'stop', 'web'))
+        self.assertLess(beta_stop, build_run)
+        self.assertLess(build_run, beta_up)
+        self.assertLess(beta_up, prod_stop)
+        self.assertEqual((beta_base / 'maintenance/in-pit.html').read_text(), '<html>IN PIT</html>')
+
+        target.switch(self.base / 'releases/old')
+
+        # 2. Production build fails -> still resumes Beta
+        fail_events = []
+        def fail_prod_run(*args):
+            fail_events.append(args)
+            if args[:2] == ('docker', 'run'):
+                raise RuntimeError('prod build failed')
+
+        with (
+            patch.object(target, 'beta_base_path', return_value=beta_base),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'run', side_effect=fail_prod_run),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run()),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'prod build failed'):
+                target.activate(src_archive, src_digest, 'prod-fail', 'https://merakt.cn', source=True, commit=commit)
+        self.assertTrue(any(e[:2] == ('docker', 'compose') and e[-2:] == ('stop', 'web') for e in fail_events))
+        self.assertTrue(any(e[:2] == ('docker', 'compose') and e[-3:] == ('up', '-d', 'web') for e in fail_events))
+
+        # 3. Beta .deploy.lock held -> raises immediately without stopping Beta or starting docker build
+        lock_file = (beta_base / '.deploy.lock').open('w')
+        self.addCleanup(lock_file.close)
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        locked_events = []
+        with (
+            patch.object(target, 'beta_base_path', return_value=beta_base),
+            patch.object(target, 'ensure_image'),
+            patch.object(target, 'run', side_effect=lambda *a: locked_events.append(a)),
+            patch.object(target.subprocess, 'run', side_effect=make_sub_run()),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'Beta 正在部署或刷新中'):
+                target.activate(src_archive, src_digest, 'prod-locked', 'https://merakt.cn', source=True, commit=commit)
+        self.assertFalse(any(e[:2] == ('docker', 'compose') for e in locked_events))
+        self.assertFalse(any(e[:2] == ('docker', 'run') for e in locked_events))
+
+    def test_unmanaged_or_stopped_beta_is_not_stopped_or_started(self):
+        commit = 'd' * 40
+        (self.base / 'deploy-compose.json').write_text('{}')
+        src_archive, src_digest = self._build_source_archive('beta-unmanaged.tar.xz')
+
+        for case in (
+            self._docker_inspect_result(running=False, project='merak-beta-deploy'),
+            self._docker_inspect_result(running=True, project='other-1panel-project'),
+        ):
+            with self.subTest(case=case.stdout):
+                compose_calls = []
+                def fake_run(*args):
+                    if args[:2] == ('docker', 'compose'):
+                        compose_calls.append(args)
+                    elif args[:2] == ('docker', 'run'):
+                        mounts = [args[i + 1] for i, flag in enumerate(args) if flag == '-v']
+                        export_host = Path(next(m for m in mounts if m.endswith(':/export')).split(':', 1)[0])
+                        for file_name in ('server.js', 'start-production.mjs', 'prepare-runtime.mjs'):
+                            (export_host / file_name).write_text('{}')
+                        (export_host / 'release.json').write_text(json.dumps({'environment': 'beta', 'commit': commit}))
+
+                with (
+                    patch.object(target, 'ENV', 'beta'),
+                    patch.object(target, 'ensure_image'),
+                    patch.object(target, 'setup'),
+                    patch.object(target, 'run', side_effect=fake_run),
+                    patch.object(target.subprocess, 'run', side_effect=lambda cmd, **kw: case if cmd[:2] == ['docker', 'inspect'] else subprocess.CompletedProcess(cmd, 0)),
+                    patch.object(target, 'beta_tools'),
+                ):
+                    target.activate(src_archive, src_digest, f'beta-skip-{len(compose_calls)}-{abs(hash(case.stdout))}', 'https://beta.merakt.cn', source=True, commit=commit)
+                self.assertEqual(compose_calls, [])
 
 if __name__ == '__main__':
     unittest.main()

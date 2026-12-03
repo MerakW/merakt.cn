@@ -292,6 +292,8 @@ python3 scripts/beta-edge/probe.py
 
 HTTPS 下的页面、后台、API、媒体与静态文件均带 `X-Robots-Tag: noindex, nofollow, noarchive`；前台可直接访问以便朋友协助测试，后台 `/admin`、功能开关及 `/api/beta/version` 仍由独立的 Beta 管理员会话保护（边缘代理同时剥离外部传入的 `X-Beta-Version-Token`）。HTTP 的 ACME 路径只提供续期 token，其余请求跳转到 HTTPS。代理保留 Cookie，让 Payload 使用独立的 `merak-beta-*` 会话。
 
+`web/scripts/beta-edge/beta.conf` 同时将上游 `502`/`504` 拦截为 HTTP `503` 并返回 `/opt/merak-beta/maintenance/in-pit.html`（同样保留 `X-Robots-Tag: noindex, nofollow, noarchive`）。若服务器上由 1Panel 容器运行 OpenResty，需将宿主机 `/opt/merak-beta/maintenance` 只读挂载到该代理容器的 `/opt/merak-beta/maintenance` 并重载 OpenResty，才能在 Beta 暂停期间展示 IN PIT 维护页。
+
 ### 首次发布与刷新
 
 先在服务器建立 `/opt/merak-beta`，以 0600 权限创建 `/opt/merak-beta/bootstrap.env`，填入 `BETA_ADMIN_EMAIL` 和 `BETA_ADMIN_PASSWORD`。密码至少 12 个字符，并使用独立于正式站的密码。部署成功并确认登录后，可以移除这个初始化文件，后续刷新保留数据库中的 Beta 管理员。
@@ -321,7 +323,7 @@ Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站
 
 ### GitHub Actions 自动构建与部署
 
-仓库包含 [`.github/workflows/beta-deploy.yml`](.github/workflows/beta-deploy.yml) 工作流：默认在每次向 `main` 分支推送新提交后自动运行，在 GitHub 云端 Runner 完成类型检查、Node/Python 单元测试与部署测试，随后导出经过审核的轻量源码归档（`merak-source.tar.xz`）经 SSH 上传至云服务器，并在云服务器隔离、限额的 Linux AMD64 构建容器内安装依赖、编译 Next.js Standalone 产物，再调用云端 `deploy-target.py` 完成快照刷新与健康检查。若配置为 `dry_run` 或尚未配置 SSH Secrets，工作流则直接在 Runner 本地完成完整 Docker 构建与冒烟预检（含 `X-Robots-Tag: noindex` 与 `/robots.txt` 拦截校验），不上传云端。如部署失败，云端事务与回滚机制会自动恢复上一组程序和数据，且工作流不会对同一失败提交自动重试。
+仓库包含 [`.github/workflows/beta-deploy.yml`](.github/workflows/beta-deploy.yml) 工作流：默认在每次向 `main` 分支推送新提交后自动运行，在 GitHub 云端 Runner 完成类型检查、Node/Python 单元测试与部署测试，随后导出经过审核的轻量源码归档（`merak-source.tar.xz`）经 SSH 上传至云服务器，并在云服务器隔离、限额的 Linux AMD64 构建容器内安装依赖、编译 Next.js Standalone 产物，再调用云端 `deploy-target.py` 完成快照刷新与健康检查。云端源码构建启动前会自动同步维护页并暂停 `merak-beta-web`（同时为构建容器配置较低的 CPU 权重 `--cpu-shares 512`），使 Beta 在构建与刷新期间进入 IN PIT 维护态并让出资源给正式站；若构建或预检查失败则自动恢复原 Beta 服务。若配置为 `dry_run` 或尚未配置 SSH Secrets，工作流则直接在 Runner 本地完成完整 Docker 构建与冒烟预检（含 `X-Robots-Tag: noindex` 与 `/robots.txt` 拦截校验），不上传云端。如部署失败，云端事务与回滚机制会自动恢复上一组程序和数据，且工作流不会对同一失败提交自动重试。
 
 如需临时针对其他分支或指定提交部署 Beta，可在 GitHub Actions 页面选择 **Beta Auto Deploy** → **Run workflow**，填写 `ref`（留空则部署所选分支的最新提交），或勾选 `dry_run` 仅运行构建与预检。若需更改默认自动构建分支，可调整工作流文件中 `on.push.branches` 的配置。
 
@@ -339,7 +341,7 @@ Beta 的测试数据会在刷新时替换。晋升候选代码时，在正式站
 
 仓库同时包含 [`.github/workflows/prod-deploy.yml`](.github/workflows/prod-deploy.yml) 工作流：**仅支持手动触发（`workflow_dispatch`）**，推送代码不会自动发布正式站。推荐在 Beta 测试站验证通过后，进入 GitHub **Actions → Production Deploy → Run workflow**，可选填入要发布的提交号或分支 `ref`（默认使用 `main` 最新提交），也可勾选 `dry_run` 仅运行预检。
 
-工作流会在 Runner 完成全量校验后导出源码包上传，由云服务器在限额隔离容器内以 `SITE_ENV=production` 构建（自动复用线上现有 `/opt/merak/current/public` 静态素材），随后按原正式站发布流程完成备份、版本切换与健康检查。若当次变更包含新增 COS 素材或新的 `runtime.env` 环境变量，发布前仍需单独补齐。
+工作流会在 Runner 完成全量校验后导出源码包上传，由云服务器在限额隔离容器内以 `SITE_ENV=production` 构建（自动复用线上现有 `/opt/merak/current/public` 静态素材），随后按原正式站发布流程完成备份、版本切换与健康检查。云端源码构建期间也会先获取 Beta 部署锁并暂停 `merak-beta-web`（使 Beta 进入 IN PIT 维护态），待正式站构建结束（无论成功或失败）后立即自动恢复 Beta 站点运行。若当次变更包含新增 COS 素材或新的 `runtime.env` 环境变量，发布前仍需单独补齐。
 
 使用该工作流前，需在 GitHub 仓库 `Settings → Environments → Production` 配置以下 Secrets（建议同时开启 Environment 的 **Required reviewers** 审批保护，防止误操作）：
 

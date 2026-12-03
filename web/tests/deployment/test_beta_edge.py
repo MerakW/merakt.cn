@@ -40,6 +40,12 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual({call.args[1] for call in request.call_args_list}, set(probe.PATHS))
         self.assertEqual(len(request.call_args_list), len(probe.PATHS) * 2)
 
+        def paused_maintenance(origin, path, method='GET', timeout=15):
+            return 503, NOINDEX, b''
+
+        with patch.object(probe, 'request', side_effect=paused_maintenance):
+            self.assertEqual(probe.check('https://beta.merakt.cn'), [])
+
         def live_open(origin, path, method='GET', timeout=15):
             if path == '/api/beta/version':
                 return 403, NOINDEX, b''
@@ -123,6 +129,17 @@ class ProbeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.local_path(value)
 
+    def test_beta_nginx_conf_serves_noindex_maintenance_page_on_upstream_stop(self):
+        conf = (EDGE / 'beta.conf').read_text(encoding='utf-8')
+        self.assertIn('proxy_intercept_errors on;', conf)
+        self.assertIn('error_page 502 504 =503 /__maintenance.html;', conf)
+        self.assertIn('location = /__maintenance.html {', conf)
+        maint_block = conf.split('location = /__maintenance.html {', 1)[1]
+        self.assertIn('internal;', maint_block)
+        self.assertIn('alias /opt/merak-beta/maintenance/in-pit.html;', maint_block)
+        self.assertIn('add_header X-Robots-Tag "noindex, nofollow, noarchive" always;', maint_block)
+        self.assertIn('add_header Retry-After 30 always;', maint_block)
+
 
 def free_port():
     with socket.socket() as listener:
@@ -175,6 +192,9 @@ class NginxIntegrationTests(unittest.TestCase):
                         '-subj', '/CN=localhost', '-keyout', str(self.base / 'key.pem'),
                         '-out', str(self.base / 'cert.pem')], check=True, capture_output=True)
         self.http_port, self.port = free_port(), free_port()
+        maint_file = self.base / 'maintenance/in-pit.html'
+        maint_file.parent.mkdir(parents=True)
+        maint_file.write_text('<!doctype html><title>IN PIT</title><p>MERAK BETA IN PIT</p>', encoding='utf-8')
         config = (EDGE / 'beta.conf').read_text()
         config = config.replace('listen 80;', f'listen 127.0.0.1:{self.http_port};').replace('listen [::]:80;', '')
         config = config.replace('listen 443 ssl;', f'listen 127.0.0.1:{self.port} ssl;').replace('listen [::]:443 ssl;', '')
@@ -182,6 +202,7 @@ class NginxIntegrationTests(unittest.TestCase):
             ('/etc/letsencrypt/live/beta.merakt.cn/fullchain.pem', self.base / 'cert.pem'),
             ('/etc/letsencrypt/live/beta.merakt.cn/privkey.pem', self.base / 'key.pem'),
             ('/var/lib/letsencrypt', self.base / 'acme'),
+            ('/opt/merak-beta/maintenance/in-pit.html', maint_file),
             ('127.0.0.1:3100', f'127.0.0.1:{self.upstream.server_port}')):
             config = config.replace(source, str(destination))
         conf = self.base / 'nginx.conf'
@@ -235,10 +256,17 @@ class NginxIntegrationTests(unittest.TestCase):
         status, values, _ = self.request('', '/missing')
         self.assertEqual(status, 404)
         self.assertTrue(probe.noindex(values))
-        self.upstream.shutdown(); self.upstream.server_close()
-        status, values, _ = self.request('', '/')
-        self.assertEqual(status, 502)
+        status, values, _ = self.request('', '/__maintenance.html')
+        self.assertEqual(status, 404)
         self.assertTrue(probe.noindex(values))
+        self.upstream.shutdown(); self.upstream.server_close()
+        status, values, body = self.request('', '/')
+        self.assertEqual(status, 503)
+        self.assertEqual(values.get('Retry-After'), '30')
+        self.assertTrue(probe.noindex(values))
+        self.assertIn(b'MERAK BETA IN PIT', body)
+        with patch.object(probe, 'request', side_effect=self.request):
+            self.assertEqual(probe.check('https://beta.merakt.cn'), [])
 
     def test_http_redirect_and_acme_never_reach_upstream(self):
         challenge = self.base / 'acme/.well-known/acme-challenge/token'
