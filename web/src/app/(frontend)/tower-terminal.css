@@ -752,7 +752,8 @@ html[data-cockpit=flight] .tower-launch kbd{
 .tower-mode-pill[data-mode=radar],
 .tower-mode-pill[data-mode=flyby],
 .tower-mode-pill[data-mode=matrix],
-.tower-mode-pill[data-mode=sl]{
+.tower-mode-pill[data-mode=sl],
+.tower-mode-pill[data-mode=mayday]{
   color:var(--term-cyan);
   border-color:var(--term-cyan);
 }

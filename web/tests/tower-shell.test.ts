@@ -43,6 +43,7 @@ import {
   buildFoxLines,
   buildLightsOutFrame,
   buildMatrixFrame,
+  buildMaydayFrame,
   buildMaydayLines,
   buildSandwichLines,
   buildSecretsStatusLines,
@@ -54,6 +55,7 @@ import {
   formatEggUnlockLine,
   gradeReactionTime,
   MATRIX_TOTAL_FRAMES,
+  MAYDAY_TOTAL_FRAMES,
   SL_TOTAL_FRAMES,
 } from '../src/lib/tower-eggs'
 
@@ -330,11 +332,22 @@ test('easter eggs produce valid ASCII art, safe outputs and track discoveries', 
   assert.ok(buildSquawkLines('9999')[0].spans.some(s => s.tone === 'red'))
   assert.ok(buildSquawkLines('')[0].spans.some(s => s.text.includes('Usage:')))
 
+  const maydayStart = buildMaydayFrame(0).map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(maydayStart.includes('5525回到那一天'))
+  assert.ok(!maydayStart.includes('JAY SHIN'))
+
+  const maydayMid = buildMaydayFrame(12).map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(maydayMid.includes('JAY SHIN'))
+  assert.ok(!maydayMid.includes('請輸入密碼:*********'))
+
   const maydayText = buildMaydayLines().map(l => l.spans.map(s => s.text).join('')).join('\n')
   assert.ok(maydayText.includes('5525回到那一天'))
   assert.ok(maydayText.includes('55255'))
+  assert.ok(maydayText.includes('請輸入密碼:*********'))
   assert.ok(maydayText.includes('JAY SHIN'))
   assert.ok(maydayText.includes('1997.3.29'))
+  assert.ok(maydayText.includes('5521~5525'))
+  assert.equal(buildMaydayFrame(MAYDAY_TOTAL_FRAMES).length, 24)
 
   for (let frame = 0; frame <= FLYBY_TOTAL_FRAMES; frame += 1) {
     const lines = buildFlybyFrame(frame)

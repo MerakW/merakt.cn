@@ -31,6 +31,7 @@ const EGG_CLUES: Record<EasterEggId, string> = {
 export const FLYBY_TOTAL_FRAMES = 18
 export const MATRIX_TOTAL_FRAMES = 16
 export const SL_TOTAL_FRAMES = 22
+export const MAYDAY_TOTAL_FRAMES = 32
 
 export function formatEggUnlockLine(
   eggId: EasterEggId,
@@ -196,87 +197,165 @@ export function buildSquawkLines(codeRaw?: string): TermLine[] {
   ]
 }
 
-export function buildMaydayLines(): TermLine[] {
-  const bbsRows: TermSpan[][] = [
-    [
-      { text: '歡迎光臨 ', tone: 'default' },
-      { text: '5525回到那一天', tone: 'red', bold: true },
-      { text: ' (目前共有 ', tone: 'default' },
-      { text: '55255', tone: 'cyan', bold: true },
-      { text: ' 人上線)', tone: 'default' },
-    ],
-    [
-      { text: '請輸入代號(試用請輸入', tone: 'default' },
-      { text: '`guest`', tone: 'cyan' },
-      { text: '，註冊請輸入', tone: 'default' },
-      { text: '`new`', tone: 'cyan' },
-      { text: '): ', tone: 'default' },
-      { text: 'mayday', tone: 'amber', bold: true },
-    ],
-    [{ text: '請輸入密碼:*********', tone: 'default' }],
-    [
-      { text: '    JAY SHIN   JAY SHIN   JAY SHIN   JAY SHIN ', tone: 'default', bold: true },
-      { text: '       25', tone: 'default', bold: true },
-    ],
-    [
-      { text: '    ::::::::::::`.d$N.^``.....:db.^`:::::::: ', tone: 'muted' },
-      { text: '      .:*:.', tone: 'default', bold: true },
-    ],
-    [
-      { text: '    ::::::::::  *#`  ...::: `z$$$$bo. ``     ', tone: 'muted' },
-      { text: '     /\\*/\\', tone: 'default', bold: true },
-    ],
-    [
-      { text: '    ::::::::``..-:.....  `u$$$$$$$$$$$bu `:  ', tone: 'default' },
-      { text: '    歡迎光臨', tone: 'red', bold: true },
-    ],
-    [
-      { text: '    :::::`..:::  `.ud$$$$$$$$$$$$$$$$$   `:  ', tone: 'default' },
-      { text: ' 5525 回到那一天 BBS站', tone: 'cyan', bold: true },
-    ],
-    [
-      { text: '    ::::::  `.ud$$$$$$$$$$$$$$$$&eeuJ>   :   ', tone: 'default' },
-      { text: 'Welcome to #5525 LIVE TOUR', tone: 'amber' },
-    ],
-    [
-      { text: '   .` `:::: xd$$$R`Lued$$$$$$$$$$$$$$$>  .:  ', tone: 'default' },
-      { text: '** *******************', tone: 'cyan' },
-    ],
-    [
-      { text: '    ::::::: S$$$$Fz$$$$$$$$$$$$$$$$$F``   .: ', tone: 'default' },
-      { text: '   Since 1997.3.29', tone: 'green', bold: true },
-    ],
-    [
-      { text: '    ::::::  `$$$$u$$$F` ``$$$$$$$.ut   ::    ', tone: 'default' },
-      { text: '本站開放 5521~5525 等五個part', tone: 'default' },
-    ],
-    [
-      { text: '    ::::::  `$$$$$FsKxL. S$$$$$$$edNeo :::   ', tone: 'default' },
-      { text: '     歡迎多加利用', tone: 'default' },
-    ],
-    [
-      { text: '     `::::: 4$$$$b$euud$$$$$$$$$$$$$$$  :%%% ', tone: 'default' },
-      { text: '      __--__     __', tone: 'cyan' },
-    ],
-    [
-      { text: ' %:%: `:::  $$$$$$$$$$$$$$$$$$$?$$$$$> %%%%% ', tone: 'dim' },
-      { text: '  __--      --__--  --__', tone: 'cyan' },
-    ],
-    [
-      { text: ' %%%%%     .$$$$$$$$$$$$$$$$$$$I$u$$$> %%%%% ', tone: 'dim' },
-      { text: ' |  __--__  |  __--__  |', tone: 'cyan' },
-    ],
-    [
-      { text: ' %%%%%%%:  `d$$$$$$$$$$$$$R???`7$$F  %%%%%   ', tone: 'dim' },
-      { text: '_|_|      |_|_|      |_|', tone: 'cyan' },
-    ],
-    [
-      { text: '  `%%%%%%%  `$$$$$$$$$$$$$$$$$$$F`:  %%%     ', tone: 'dim' },
-      { text: '  --__--__--__--__--__--', tone: 'cyan' },
-    ],
+type MaydayBodyRow = {
+  left: { text: string; tone: TermTone; bold?: boolean }
+  right?: { text: string; tone: TermTone; bold?: boolean }
+  skyline?: boolean
+}
+
+const MAYDAY_BODY_ROWS: MaydayBodyRow[] = [
+  {
+    left: { text: '  JAY SHIN   JAY SHIN   JAY SHIN   JAY SHIN  JAY SHIN', tone: 'default', bold: true },
+    right: { text: '         25', tone: 'default', bold: true },
+  },
+  {
+    left: { text: '  :::::::::::::`. d$N.^``.....:db.^`:::::::::::::.', tone: 'muted' },
+    right: { text: '       .:.:.', tone: 'default', bold: true },
+  },
+  {
+    left: { text: '  ::::::::::  *#`  ...:::  `z$$$$bo. ``     ::::::', tone: 'muted' },
+    right: { text: '      /|\\*/|\\', tone: 'default', bold: true },
+  },
+  {
+    left: { text: '  :::::::``..-:.....  `u$$$$$$$$$$$bu `:   :::::::', tone: 'default' },
+    right: { text: '     /\\/\\/\\/\\', tone: 'default', bold: true },
+  },
+  {
+    left: { text: '  ::::`..:::  `.ud$$$$$$$$$$$$$$$$$   `:  :::::::', tone: 'default' },
+    right: { text: '     |______|', tone: 'default', bold: true },
+  },
+  {
+    left: { text: '  ::::::  `.ud$$$$$$$$$$$$$$$$&eeuJ>   :  :::::::', tone: 'default' },
+    right: { text: '     歡迎光臨', tone: 'red', bold: true },
+  },
+  {
+    left: { text: '  .` `:::: xd$$$R`Lued$$$$$$$$$$$$$$$>  .: ::::::', tone: 'default' },
+    right: { text: ' 5525 回到那一天 BBS站', tone: 'cyan', bold: true },
+  },
+  {
+    left: { text: '  ::::::: S$$$$Fz$$$$$$$$$$$$$$$$$F``   .: ::::::', tone: 'default' },
+  },
+  {
+    left: { text: '  ::::::  `$$$$u$$$F` ``$$$$$$$.ut   ::    ::::::', tone: 'default' },
+    right: { text: 'Welcome to #5525 LIVE TOUR', tone: 'amber' },
+  },
+  {
+    left: { text: '  ::::::  `$$$$$FsKxL. S$$$$$$$edNeo :::   ::::::', tone: 'default' },
+    right: { text: '** *******************', tone: 'cyan' },
+  },
+  {
+    left: { text: '  ::::::  `$$$$$FsKxL. S$$$$$$$edNeo :::   ::::::', tone: 'default' },
+  },
+  {
+    left: { text: '  `::::: 4$$$$b$euud$$$$$$$$$$$$$$$  :%%% ::::::', tone: 'default' },
+    right: { text: '    Since 1997.3.29', tone: 'green', bold: true },
+  },
+  {
+    left: { text: ' %:%: `:::  $$$$$$$$$$$$$$$$$$$?$$$$$> %%%%%', tone: 'dim' },
+    right: { text: '本站開放 5521~5525 等五個part', tone: 'default' },
+  },
+  {
+    left: { text: ' %%%%%     .$$$$$$$$$$$$$$$$$$$I$u$$$> %%%%%', tone: 'dim' },
+    right: { text: '     歡迎多加利用', tone: 'default' },
+  },
+  {
+    left: { text: ' %%%%%%%:  `d$$$$$$$$$$$$$R???`7$$F  %%%%%', tone: 'dim' },
+  },
+  {
+    left: { text: ' % %%%%%%   `.$$$$$$$$$$$$$$b.-n$$* d$$F %%%% ', tone: 'dim' },
+    right: { text: '               __--__      __', tone: 'cyan' },
+    skyline: true,
+  },
+  {
+    left: { text: '   %%%%%%.     :::: t$$$$$$$$$$$$$$$bu..o$$$ `.', tone: 'dim' },
+    right: { text: '        __--__        --__    --__', tone: 'cyan' },
+    skyline: true,
+  },
+  {
+    left: { text: '   `%%%%%%% .  :::: `$$$$$$$$$$$$$$$$$$ $$$F`:', tone: 'dim' },
+    right: { text: '  __--__      |  __--__  |        --__', tone: 'cyan' },
+    skyline: true,
+  },
+  {
+    left: { text: '    `s.`%%%%%%%%::.  $$$$$$$o.``???$$R?F.: %%%', tone: 'dim' },
+    right: { text: ' |      |_____| |      | |____  __    |', tone: 'cyan' },
+    skyline: true,
+  },
+  {
+    left: { text: '     `$eu %%%%%%%%  `$$$$$$$$$$$er  /%%%%%%%/', tone: 'dim' },
+    right: { text: '_|      |       |      |      ||  |___|', tone: 'cyan' },
+    skyline: true,
+  },
+  {
+    left: { text: '      `?$$eu. %%%   t$$$$$$$$$$$$$! %%%%%%%%%', tone: 'dim' },
+    right: { text: '    --__--__--__--__--__--__--__', tone: 'cyan' },
+    skyline: true,
+  },
+]
+
+export function buildMaydayFrame(frame: number): TermLine[] {
+  const f = Math.max(0, Math.min(MAYDAY_TOTAL_FRAMES, Math.floor(frame)))
+  const lines: TermLine[] = [
+    makeLine(
+      [
+        { text: '歡迎光臨 ', tone: 'default' },
+        { text: '5525回到那一天', tone: 'red', bold: true },
+        { text: ' (目前共有 ', tone: 'default' },
+        { text: '55255', tone: 'cyan', bold: true },
+        { text: ' 人上線)', tone: 'default' },
+      ],
+      { kind: 'ascii', noTranslate: true },
+    ),
   ]
 
-  return bbsRows.map(spans => makeLine(spans, { kind: 'ascii', noTranslate: true }))
+  const typedId = f === 0 ? '' : f === 1 ? 'may' : 'mayday'
+  lines.push(
+    makeLine(
+      [
+        { text: '請輸入代號(試用請輸入', tone: 'default' },
+        { text: '`guest`', tone: 'cyan' },
+        { text: '，註冊請輸入', tone: 'default' },
+        { text: '`new`', tone: 'cyan' },
+        { text: '): ', tone: 'default' },
+        ...(typedId ? [{ text: typedId, tone: 'amber' as const, bold: true }] : []),
+        ...(f < 2 ? [{ text: '_', tone: 'cyan' as const, bold: true }] : []),
+      ],
+      { kind: 'ascii', noTranslate: true },
+    ),
+  )
+
+  if (f >= 2) {
+    const stars = f < 20 ? 0 : f > 26 ? 9 : Math.min(9, Math.round(((f - 19) / 7) * 9))
+    const pwSpans: TermSpan[] = [{ text: '請輸入密碼:', tone: 'default' }]
+    if (stars > 0) pwSpans.push({ text: '*'.repeat(stars), tone: 'default' })
+    if (stars < 9) pwSpans.push({ text: f % 2 === 0 ? '_' : ' ', tone: 'cyan', bold: true })
+    lines.push(makeLine(pwSpans, { kind: 'ascii', noTranslate: true }))
+  }
+
+  if (f >= 4) {
+    const revealedRows = f >= 19 ? MAYDAY_BODY_ROWS.length : Math.min(MAYDAY_BODY_ROWS.length, Math.round(((f - 3) / 16) * MAYDAY_BODY_ROWS.length))
+    const skylineCols = f <= 26 ? 0 : f >= MAYDAY_TOTAL_FRAMES ? 40 : Math.min(40, Math.round(((f - 26) / 6) * 40))
+
+    for (let i = 0; i < revealedRows; i += 1) {
+      const row = MAYDAY_BODY_ROWS[i]
+      const spans: TermSpan[] = [
+        { text: row.left.text.padEnd(54, ' '), tone: row.left.tone, bold: row.left.bold },
+      ]
+      if (row.right) {
+        const rightText = row.skyline ? row.right.text.slice(0, skylineCols) : row.right.text
+        if (rightText) {
+          spans.push({ text: rightText, tone: row.right.tone, bold: row.right.bold })
+        }
+      }
+      lines.push(makeLine(spans, { kind: 'ascii', noTranslate: true }))
+    }
+  }
+
+  return lines
+}
+
+export function buildMaydayLines(): TermLine[] {
+  return buildMaydayFrame(MAYDAY_TOTAL_FRAMES)
 }
 
 export function buildFlybyFrame(frame: number): TermLine[] {

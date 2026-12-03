@@ -19,7 +19,7 @@ import {
   buildFoxLines,
   buildLightsOutFrame,
   buildMatrixFrame,
-  buildMaydayLines,
+  buildMaydayFrame,
   buildSandwichLines,
   buildSecretsStatusLines,
   buildSlFrame,
@@ -29,6 +29,7 @@ import {
   FLYBY_TOTAL_FRAMES,
   formatEggUnlockLine,
   MATRIX_TOTAL_FRAMES,
+  MAYDAY_TOTAL_FRAMES,
   SL_TOTAL_FRAMES,
   type EasterEggId,
 } from '@/lib/tower-eggs'
@@ -127,7 +128,7 @@ export default function TowerControl({
 
   const [lines, setLines] = useState<TermLine[]>([])
   const [liveLines, setLiveLines] = useState<TermLine[] | null>(null)
-  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar' | 'flyby' | 'matrix' | 'lights' | 'sl'>('shell')
+  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar' | 'flyby' | 'matrix' | 'lights' | 'sl' | 'mayday'>('shell')
   const [spinner, setSpinner] = useState<{ frame: number; label: string } | null>(null)
   const [pit, setPit] = useState<{ elapsed: number; duration: number; closing?: boolean } | null>(null)
   const [open, setOpen] = useState(false)
@@ -518,7 +519,7 @@ export default function TowerControl({
 
   const startLiveAnimation = useCallback(
     (
-      mode: 'flyby' | 'matrix' | 'sl',
+      mode: 'flyby' | 'matrix' | 'sl' | 'mayday',
       totalFrames: number,
       intervalMs: number,
       renderFrame: (frame: number) => TermLine[],
@@ -533,7 +534,7 @@ export default function TowerControl({
         const done = setTimeout(() => {
           setLiveLines(null)
           setLiveMode('shell')
-          appendLines(renderFrame(Math.floor(totalFrames / 2)))
+          appendLines(renderFrame(mode === 'mayday' ? totalFrames : Math.floor(totalFrames / 2)))
           if (eggId) markEgg(eggId)
           streamTimers.current.delete(done)
         }, 450)
@@ -1879,8 +1880,14 @@ export default function TowerControl({
 
     if (cmd === 'mayday') {
       setExitCode(0)
-      appendLines(buildMaydayLines())
-      markEgg('mayday')
+      startLiveAnimation(
+        'mayday',
+        MAYDAY_TOTAL_FRAMES,
+        110,
+        buildMaydayFrame,
+        '[BBS] Welcome to #5525 LIVE TOUR — Since 1997.3.29.',
+        'mayday',
+      )
       return
     }
 
@@ -2742,9 +2749,11 @@ export default function TowerControl({
                                 ? 'AVIONICS BUS STREAM'
                                 : liveMode === 'sl'
                                   ? 'STEAM LOCOMOTIVE // SL'
-                                  : liveMode === 'lights'
-                                    ? 'FIVE-LIGHT START CHALLENGE'
-                                    : 'PADDOCK RADAR SWEEP'}
+                                  : liveMode === 'mayday'
+                                    ? '5525 BBS // MAYDAY LIVE TOUR'
+                                    : liveMode === 'lights'
+                                      ? 'FIVE-LIGHT START CHALLENGE'
+                                      : 'PADDOCK RADAR SWEEP'}
                         </span>
                         <button
                           type="button"
