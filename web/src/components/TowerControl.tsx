@@ -1,30 +1,65 @@
 'use client'
-import Localized, { useTranslator } from '@/components/Localized'
+import Localized, { useLocale, useTranslator } from '@/components/Localized'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { copyFrequency, setFlightDeck, setTheme, setTelemetry as toggleTelemetry } from '@/lib/cockpit'
+import { localeCookie } from '@/lib/i18n/core'
+import { loginWithPasskey, passkeyError } from '@/lib/passkey-client'
 import { PIT_BOX_EVENT, type TowerBox } from '@/lib/pit-lane'
 import { raceView } from '@/lib/pit-race'
 import { STANDBY_OPEN_EVENT } from '@/lib/standby'
 import {
+  buildAnswer42Lines,
+  buildCoffeeLines,
+  buildDragonLines,
+  buildEditorLines,
+  buildFlybyFrame,
+  buildFortuneLines,
+  buildForzaLines,
+  buildLightsOutFrame,
+  buildMatrixFrame,
+  buildMaydayLines,
+  buildSandwichLines,
+  buildSecretsStatusLines,
+  buildSlLines,
+  buildSquawkLines,
+  buildXyzzyLines,
+  FLYBY_TOTAL_FRAMES,
+  formatEggUnlockLine,
+  MATRIX_TOTAL_FRAMES,
+  type EasterEggId,
+} from '@/lib/tower-eggs'
+import {
   buildAdminStatsLines,
+  buildAuthBannerLines,
   buildBootLines,
   buildCatLines,
+  buildFlightSummaryLines,
+  buildHistoryLines,
   buildLsLines,
+  buildManLines,
   buildMetarLines,
   buildNeofetchLines,
   buildRadarFrame,
+  buildStatusLines,
   buildSudoHelpLines,
+  buildTreeLines,
+  buildUptimeLines,
   formatColoredRaceTable,
   getAutocomplete,
+  isValidEmailInput,
   makeLine,
+  maskSecretInput,
+  parseAuthMethodChoice,
   parseCommandLine,
   resolveCdPath,
   routeToCwd,
+  SHELL_HOST,
   shellIdentity,
   VIRTUAL_DIRS,
   type TermLine,
   type TermTone,
+  type TerminalAuthFlow,
   type TowerAdminStats,
   type TowerSiteMeta,
 } from '@/lib/tower-shell'
@@ -67,21 +102,29 @@ export default function TowerControl({
   siteMeta = {},
   isAdmin = false,
   adminStats,
+  adminLocaleCookie = 'payload-lng',
 }: {
   latestFlight?: { id: number | string; number: string }
   pitLane?: TowerBox[]
   siteMeta?: TowerSiteMeta
   isAdmin?: boolean
   adminStats?: TowerAdminStats
+  adminLocaleCookie?: string
 }) {
+  const locale = useLocale()
   const t = useTranslator()
   const router = useRouter()
   const path = usePathname()
-  const identity = shellIdentity(isAdmin)
+
+  const [sessionAdmin, setSessionAdmin] = useState(isAdmin)
+  const [authFlow, setAuthFlow] = useState<TerminalAuthFlow>(null)
+  const [passkeySupported, setPasskeySupported] = useState(false)
+  const [discoveredEggs, setDiscoveredEggs] = useState<Set<string>>(() => new Set())
+  const identity = shellIdentity(sessionAdmin)
 
   const [lines, setLines] = useState<TermLine[]>([])
   const [liveLines, setLiveLines] = useState<TermLine[] | null>(null)
-  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar'>('shell')
+  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar' | 'flyby' | 'matrix' | 'lights'>('shell')
   const [spinner, setSpinner] = useState<{ frame: number; label: string } | null>(null)
   const [pit, setPit] = useState<{ elapsed: number; duration: number; closing?: boolean } | null>(null)
   const [open, setOpen] = useState(false)
@@ -111,13 +154,31 @@ export default function TowerControl({
   const minimizedRef = useRef(false)
   const minimizingToDock = useRef(false)
   const savedDraft = useRef('')
+  const sessionStartedAt = useRef(Date.now())
+  const discoveredEggsRef = useRef<Set<string>>(new Set())
+  const pendingStatsAfterLogin = useRef(false)
+  const lightsStateRef = useRef<{
+    phase: 'arming' | 'holding' | 'go' | 'jump' | 'result'
+    lit: number
+    goAt: number
+    bestMs: number | null
+    ms?: number
+  }>({ phase: 'arming', lit: 0, goAt: 0, bestMs: null })
 
   useEffect(() => {
-    if (prevIsAdmin.current !== isAdmin) {
-      prevIsAdmin.current = isAdmin
+    setSessionAdmin(isAdmin)
+  }, [isAdmin])
+
+  useEffect(() => {
+    setPasskeySupported(window.isSecureContext && Boolean(window.PublicKeyCredential))
+  }, [])
+
+  useEffect(() => {
+    if (prevIsAdmin.current !== sessionAdmin) {
+      prevIsAdmin.current = sessionAdmin
       if (!open && !minimizedRef.current) booted.current = false
     }
-  }, [isAdmin, open])
+  }, [sessionAdmin, open])
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -126,9 +187,11 @@ export default function TowerControl({
   const minimizing = useRef<ReturnType<typeof setTimeout> | null>(null)
   const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const streamTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+  const lightsTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const spinnerInterval = useRef<ReturnType<typeof setInterval> | null>(null)
   const watchInterval = useRef<ReturnType<typeof setInterval> | null>(null)
   const radarInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const animInterval = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const cwd = routeToCwd(path)
 
@@ -150,9 +213,30 @@ export default function TowerControl({
     setLines(prev => [...prev, ...incoming].slice(-120))
   }, [])
 
+  const markEgg = useCallback(
+    (eggId: EasterEggId) => {
+      if (discoveredEggsRef.current.has(eggId)) return
+      const next = new Set(discoveredEggsRef.current)
+      next.add(eggId)
+      discoveredEggsRef.current = next
+      setDiscoveredEggs(next)
+      appendLines([formatEggUnlockLine(eggId, next.size)])
+    },
+    [appendLines],
+  )
+
+  useEffect(() => {
+    if (sessionAdmin && adminStats && pendingStatsAfterLogin.current) {
+      pendingStatsAfterLogin.current = false
+      appendLines(buildAdminStatsLines(adminStats))
+    }
+  }, [sessionAdmin, adminStats, appendLines])
+
   const clearAsyncShell = useCallback(() => {
     for (const timer of streamTimers.current) clearTimeout(timer)
     streamTimers.current.clear()
+    for (const timer of lightsTimers.current) clearTimeout(timer)
+    lightsTimers.current.clear()
     if (spinnerInterval.current) {
       clearInterval(spinnerInterval.current)
       spinnerInterval.current = null
@@ -165,6 +249,10 @@ export default function TowerControl({
       clearInterval(radarInterval.current)
       radarInterval.current = null
     }
+    if (animInterval.current) {
+      clearInterval(animInterval.current)
+      animInterval.current = null
+    }
     setSpinner(null)
     setLiveLines(null)
     setLiveMode('shell')
@@ -172,6 +260,7 @@ export default function TowerControl({
 
   const close = useCallback(() => {
     clearAsyncShell()
+    setAuthFlow(null)
     if (minimizing.current) {
       clearTimeout(minimizing.current)
       minimizing.current = null
@@ -254,10 +343,10 @@ export default function TowerControl({
     setHistoryIndex(-1)
     if (!booted.current) {
       booted.current = true
-      setLines(buildBootLines(Date.now(), isAdmin))
+      setLines(buildBootLines(Date.now(), sessionAdmin))
     }
     setOpen(true)
-  }, [isAdmin])
+  }, [sessionAdmin])
 
   function pitStop() {
     restorePit.current?.()
@@ -423,21 +512,98 @@ export default function TowerControl({
     return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   }
 
+  const startLiveAnimation = useCallback(
+    (
+      mode: 'flyby' | 'matrix',
+      totalFrames: number,
+      intervalMs: number,
+      renderFrame: (frame: number) => TermLine[],
+      doneText: string,
+      eggId: EasterEggId,
+    ) => {
+      clearAsyncShell()
+      setLiveMode(mode)
+      let frame = 0
+      setLiveLines(renderFrame(frame))
+      if (prefersReducedMotion()) {
+        const done = setTimeout(() => {
+          setLiveLines(null)
+          setLiveMode('shell')
+          appendLines(renderFrame(Math.floor(totalFrames / 2)))
+          markEgg(eggId)
+          streamTimers.current.delete(done)
+        }, 450)
+        streamTimers.current.add(done)
+        return
+      }
+      animInterval.current = setInterval(() => {
+        frame += 1
+        if (frame >= totalFrames) {
+          if (animInterval.current) {
+            clearInterval(animInterval.current)
+            animInterval.current = null
+          }
+          setLiveLines(null)
+          setLiveMode('shell')
+          appendLines([
+            ...renderFrame(totalFrames),
+            makeLine([{ text: doneText, tone: 'green' }], { noTranslate: true }),
+          ])
+          markEgg(eggId)
+          return
+        }
+        setLiveLines(renderFrame(frame))
+      }, intervalMs)
+    },
+    [appendLines, clearAsyncShell, markEgg],
+  )
+
+  const startLightsOutGame = useCallback(() => {
+    clearAsyncShell()
+    setLiveMode('lights')
+    const bestMs = lightsStateRef.current.bestMs
+    lightsStateRef.current = { phase: 'arming', lit: 0, goAt: 0, bestMs }
+    setLiveLines(buildLightsOutFrame({ phase: 'arming', lit: 0, bestMs }))
+
+    for (let i = 1; i <= 5; i += 1) {
+      const timer = setTimeout(() => {
+        const phase = i === 5 ? 'holding' : 'arming'
+        lightsStateRef.current = { ...lightsStateRef.current, phase, lit: i }
+        setLiveLines(buildLightsOutFrame({ phase, lit: i, bestMs: lightsStateRef.current.bestMs }))
+        lightsTimers.current.delete(timer)
+      }, i * 520)
+      lightsTimers.current.add(timer)
+    }
+
+    const extinguishDelay = 5 * 520 + 800 + Math.floor(Math.random() * 2000)
+    const goTimer = setTimeout(() => {
+      lightsStateRef.current = {
+        ...lightsStateRef.current,
+        phase: 'go',
+        lit: 0,
+        goAt: performance.now(),
+      }
+      setLiveLines(buildLightsOutFrame({ phase: 'go', lit: 0, bestMs: lightsStateRef.current.bestMs }))
+      lightsTimers.current.delete(goTimer)
+    }, extinguishDelay)
+    lightsTimers.current.add(goTimer)
+  }, [clearAsyncShell])
+
   const buildHelpLines = (): TermLine[] => {
     const entries: [string, string][] = [
       ['  neofetch       ', 'Site profile, stats & ANSI palette'],
+      ['  status / uptime', 'Environment, build SHA, deploy age & GP status'],
       ['  pit --status   ', 'Colorized Friends GP timing tower'],
       ['  pit --watch    ', 'Live 1s refreshing timing feed (Q / ^C exit)'],
-      ['  metar          ', 'ZSHC / Hangzhou aviation weather & track report'],
-      ['  radar          ', 'Animated paddock apron ASCII radar sweep'],
-      ['  ls / cd / cat  ', 'Browse site routes (ls -a, cd flights, cat .secret)'],
+      ['  metar / radar  ', 'ZSHC aviation weather / ASCII apron radar'],
+      ['  ls / tree / cd ', 'Browse site routes (ls -a, tree -a, cat .secret)'],
       ['  box [TLA]      ', 'Trigger Pit Stop timer or box a friend garage'],
       ['  radio / ping   ', 'Latest Team Radio note / copy QQ frequency'],
-      ['  cockpit.enter  ', 'Enter Flight Deck · theme.dark / theme.light / standby'],
-      ['  reboot / clear ', 'Replay boot ASCII art / clear screen (^L)'],
-      ...(isAdmin
-        ? [['  sudo [cmd]     ', 'Engineer admin shortcuts (sudo help / sudo stats)'] as [string, string]]
-        : []),
+      ['  lang [zh|en]   ', 'Switch site language (zh-CN / en)'],
+      ['  man <cmd>      ', 'Read command manual · history · reboot · clear'],
+      sessionAdmin
+        ? ['  sudo / logout  ', 'Engineer shortcuts (sudo help) or sign out']
+        : ['  login / sudo   ', 'Engineer terminal sign-in (Passkey / password)'],
     ]
     return [
       makeLine([{ text: 'MERAK CONTROL SHELL // COMMAND INDEX', tone: 'cyan', bold: true }], {
@@ -472,8 +638,42 @@ export default function TowerControl({
           raceView: getRaceViewNow(Date.now()),
           cwd,
           themeLabel: getThemeLabel(),
-          isAdmin,
+          isAdmin: sessionAdmin,
         }),
+    },
+    {
+      id: 'status',
+      label: 'Environment & Build Status',
+      hint: '@i18n:terminal.statusCmdHint@',
+      run: () =>
+        buildStatusLines({
+          meta: siteMeta,
+          raceView: getRaceViewNow(Date.now()),
+          cwd,
+          themeLabel: getThemeLabel(),
+          isAdmin: sessionAdmin,
+          locale,
+        }),
+    },
+    {
+      id: 'tree',
+      label: 'Directory Tree',
+      hint: '@i18n:terminal.treeHint@',
+      run: () => buildTreeLines(false),
+    },
+    {
+      id: 'grid-start',
+      label: 'F1 Five-Light Start Reflex',
+      hint: '@i18n:terminal.gridStartHint@',
+      run: () => {
+        startLightsOutGame()
+      },
+    },
+    {
+      id: 'man',
+      label: 'Command Manual',
+      hint: '@i18n:terminal.manHint@',
+      run: () => buildManLines(),
     },
     {
       id: 'pit --status',
@@ -640,12 +840,38 @@ export default function TowerControl({
       label: 'Replay Boot Art & Self-Check',
       hint: '@i18n:terminal.rebootHint@',
       run: () => {
-        setLines(buildBootLines(Date.now(), isAdmin))
+        setLines(buildBootLines(Date.now(), sessionAdmin))
         return '__REBOOT__'
       },
     },
-    ...(isAdmin
+    ...(!sessionAdmin
       ? ([
+          {
+            id: 'login',
+            label: 'Engineer Sign-In (Terminal)',
+            hint: '@i18n:terminal.loginHint@',
+            run: () => {
+              startLoginFlow([])
+            },
+          },
+          {
+            id: 'login --passkey',
+            label: 'Passkey Sign-In',
+            hint: '@i18n:terminal.passkeyHint@',
+            run: () => {
+              startLoginFlow(['--passkey'])
+            },
+          },
+        ] as TowerCommand[])
+      : ([
+          {
+            id: 'logout',
+            label: 'Sign Out Engineer Session',
+            hint: '@i18n:terminal.logoutHint@',
+            run: () => {
+              void runLogout()
+            },
+          },
           {
             id: 'sudo stats',
             label: 'Engineer Paddock Stats',
@@ -692,8 +918,7 @@ export default function TowerControl({
               router.push('/manage/security')
             },
           },
-        ] as TowerCommand[])
-      : []),
+        ] as TowerCommand[])),
     ...(query.trim()
       ? pitLane.map(friend => ({
           id: `box ${friend.tla}`,
@@ -738,24 +963,29 @@ export default function TowerControl({
       : []),
   ]
 
-  const filteredCommands = allCommands.filter(c =>
-    `${c.id} ${c.label} ${c.hint} ${t(c.hint)}`.toLowerCase().includes(query.trim().toLowerCase()),
-  )
+  const filteredCommands = authFlow
+    ? []
+    : allCommands.filter(c =>
+        `${c.id} ${c.label} ${c.hint} ${t(c.hint)}`.toLowerCase().includes(query.trim().toLowerCase()),
+      )
   const commandIds = useMemo(
     () => allCommands.map(c => c.id),
-    [pitLane, latestFlight, telemetry, isAdmin],
+    [pitLane, latestFlight, telemetry, sessionAdmin],
   )
   const autocomplete = useMemo(
-    () => getAutocomplete(query, commandIds, pitLane, isAdmin),
-    [query, commandIds, pitLane, isAdmin],
+    () =>
+      authFlow
+        ? { ghost: '', bestMatch: null }
+        : getAutocomplete(query, commandIds, pitLane, sessionAdmin),
+    [authFlow, query, commandIds, pitLane, sessionAdmin],
   )
-  const showDrawer = Boolean(query.trim()) || showAllCommands
+  const showDrawer = !authFlow && (Boolean(query.trim()) || showAllCommands)
 
   function echoCommand(rawInput: string) {
     appendLines([
       makeLine(
         [
-          { text: `${identity.label} `, tone: isAdmin ? 'amber' : 'cyan', bold: true },
+          { text: `${identity.label} `, tone: sessionAdmin ? 'amber' : 'cyan', bold: true },
           { text: `${cwd} `, tone: 'blue' },
           { text: `${identity.glyph} `, tone: 'green', bold: true },
           { text: rawInput, tone: 'default', bold: true },
@@ -772,9 +1002,424 @@ export default function TowerControl({
     setHistoryIndex(-1)
   }
 
+  function executeSudoSubcommand(subRaw: string, isCurrentAdmin: boolean) {
+    const sub = subRaw.toLowerCase() || 'help'
+    if (sub === 'help') {
+      setExitCode(0)
+      appendLines(buildSudoHelpLines())
+      return
+    }
+    if (sub === 'logout' || sub === 'signout') {
+      void runLogout()
+      return
+    }
+    if (sub === 'stats' || sub === 'status') {
+      setExitCode(0)
+      if (isCurrentAdmin && adminStats) {
+        appendLines(buildAdminStatsLines(adminStats))
+      } else {
+        pendingStatsAfterLogin.current = true
+        appendLines([
+          makeLine([{ text: '[INFO] Syncing live engineer telemetry...', tone: 'cyan' }], {
+            noTranslate: true,
+          }),
+        ])
+      }
+      return
+    }
+    const sudoRoutes: Record<string, string> = {
+      admin: '/admin',
+      panel: '/admin',
+      maintenance: '/manage/maintenance',
+      pit: '/manage/maintenance',
+      import: '/manage/import',
+      friday: '/manage/fursuitfriday',
+      photo: '/manage/fursuitfriday',
+      post: '/admin/collections/posts',
+      posts: '/admin/collections/posts',
+      security: '/manage/security',
+      passkey: '/manage/security',
+      'pit-wall': '/pit-wall',
+      pitwall: '/pit-wall',
+    }
+    if (sudoRoutes[sub]) {
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            { text: '[SUDO] ', tone: 'amber', bold: true },
+            { text: `Routing to ${sudoRoutes[sub]}...`, tone: 'default' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      router.push(sudoRoutes[sub])
+      return
+    }
+    setExitCode(1)
+    triggerShake()
+    appendLines([
+      makeLine(
+        [
+          { text: `sudo: unknown command '${sub}'. `, tone: 'red' },
+          { text: "Try 'sudo help'.", tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+      ...buildSudoHelpLines(),
+    ])
+  }
+
+  function completeEngineerAuth(methodLabel: string, pendingSudo?: string) {
+    setSessionAdmin(true)
+    setAuthFlow(null)
+    setExitCode(0)
+    appendLines([
+      makeLine(
+        [
+          { text: '[OK] ', tone: 'green', bold: true },
+          {
+            text: `Clearance granted via ${methodLabel}. Welcome back, Engineer Merak (#51).`,
+            tone: 'amber',
+            bold: true,
+          },
+        ],
+        { noTranslate: true },
+      ),
+    ])
+    router.refresh()
+    if (pendingSudo) {
+      executeSudoSubcommand(pendingSudo, true)
+    }
+  }
+
+  async function runPasskeyAuth(pendingSudo?: string) {
+    if (!passkeySupported) {
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH] ', tone: 'amber', bold: true },
+            {
+              text: 'Passkey requires HTTPS / WebAuthn here. Enter administrator email (^C to cancel):',
+              tone: 'default',
+            },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      setAuthFlow({ step: 'email', pendingSudo })
+      return
+    }
+
+    setAuthFlow({ step: 'verifying', pendingSudo })
+    let frame = 0
+    setSpinner({ frame: 0, label: 'Awaiting Passkey / biometric verification...' })
+    spinnerInterval.current = setInterval(() => {
+      frame = (frame + 1) % BRAILLE_FRAMES.length
+      setSpinner({ frame, label: 'Awaiting Passkey / biometric verification...' })
+    }, 60)
+
+    try {
+      await loginWithPasskey()
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      setSpinner(null)
+      completeEngineerAuth('Passkey', pendingSudo)
+    } catch (error) {
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      setSpinner(null)
+      setAuthFlow(null)
+      setExitCode(1)
+      triggerShake()
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH DENIED] ', tone: 'red', bold: true },
+            { text: passkeyError(error), tone: 'amber' },
+          ],
+          { noTranslate: true },
+        ),
+        makeLine(
+          [{ text: "  Tip: run 'login --password' to authenticate with email & password.", tone: 'muted' }],
+          { noTranslate: true },
+        ),
+      ])
+    } finally {
+      input.current?.focus()
+    }
+  }
+
+  async function runPasswordAuth(email: string, password: string, pendingSudo?: string) {
+    setAuthFlow({ step: 'verifying', email, pendingSudo })
+    let frame = 0
+    setSpinner({ frame: 0, label: `Authenticating ${email}...` })
+    spinnerInterval.current = setInterval(() => {
+      frame = (frame + 1) % BRAILLE_FRAMES.length
+      setSpinner({ frame, label: `Authenticating ${email}...` })
+    }, 60)
+
+    try {
+      const response = await fetch('/api/users/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      setSpinner(null)
+      if (!response.ok) {
+        setAuthFlow(null)
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: '[AUTH DENIED] ', tone: 'red', bold: true },
+              {
+                text:
+                  response.status === 429
+                    ? 'Too many login attempts — please wait before trying again.'
+                    : 'Incorrect email or password, or account locked.',
+                tone: 'amber',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      completeEngineerAuth('Credentials', pendingSudo)
+    } catch {
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      setSpinner(null)
+      setAuthFlow(null)
+      setExitCode(1)
+      triggerShake()
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH ERR] ', tone: 'red', bold: true },
+            { text: 'Connection failed while verifying credentials.', tone: 'amber' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+    } finally {
+      input.current?.focus()
+    }
+  }
+
+  async function runLogout() {
+    if (!sessionAdmin) {
+      setExitCode(0)
+      appendLines([
+        makeLine([{ text: '[AUTH] Already in guest@paddock session.', tone: 'muted' }], {
+          noTranslate: true,
+        }),
+      ])
+      return
+    }
+    let frame = 0
+    setSpinner({ frame: 0, label: 'Closing engineer session...' })
+    spinnerInterval.current = setInterval(() => {
+      frame = (frame + 1) % BRAILLE_FRAMES.length
+      setSpinner({ frame, label: 'Closing engineer session...' })
+    }, 60)
+    try {
+      await fetch('/api/users/logout', { method: 'POST', credentials: 'same-origin' })
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      setSpinner(null)
+      setSessionAdmin(false)
+      setAuthFlow(null)
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            { text: '[OK] ', tone: 'green', bold: true },
+            { text: 'Engineer session terminated. Reverted to guest@paddock.', tone: 'cyan' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      router.refresh()
+    } catch {
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      setSpinner(null)
+      setExitCode(1)
+      triggerShake()
+      appendLines([
+        makeLine(
+          [{ text: '[ERR] Failed to reach logout endpoint.', tone: 'red' }],
+          { noTranslate: true },
+        ),
+      ])
+    }
+  }
+
+  function startLoginFlow(args: string[], pendingSudo?: string) {
+    if (sessionAdmin) {
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH] ', tone: 'amber', bold: true },
+            {
+              text: "Already authenticated as merak@paddock (ENGINEER). Run 'logout' to sign out.",
+              tone: 'default',
+            },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+    const first = (args[0] || '').trim()
+    const lower = first.toLowerCase()
+    if (lower === '--passkey' || lower === '-p' || lower === 'passkey') {
+      void runPasskeyAuth(pendingSudo)
+      return
+    }
+    if (lower === '--password' || lower === '-w' || lower === 'password') {
+      setAuthFlow({ step: 'email', pendingSudo })
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH] ', tone: 'cyan', bold: true },
+            { text: 'Enter administrator email (^C to cancel):', tone: 'default' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+    if (isValidEmailInput(first)) {
+      setAuthFlow({ step: 'password', email: first, pendingSudo })
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH] ', tone: 'cyan', bold: true },
+            { text: `Email: ${first} — enter password (masked, ^C to cancel):`, tone: 'default' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+    appendLines(buildAuthBannerLines(passkeySupported, pendingSudo))
+    setAuthFlow({ step: passkeySupported ? 'method' : 'email', pendingSudo })
+  }
+
+  function handleAuthInput(raw: string) {
+    if (!authFlow || authFlow.step === 'verifying') return
+    const trimmed = raw.trim()
+    setQuery('')
+    setPicked(0)
+
+    if (authFlow.step === 'method') {
+      const choice = parseAuthMethodChoice(raw)
+      if (choice.kind === 'passkey') {
+        appendLines([
+          makeLine([{ text: 'auth method > Passkey', tone: 'cyan' }], { noTranslate: true }),
+        ])
+        void runPasskeyAuth(authFlow.pendingSudo)
+        return
+      }
+      if (choice.kind === 'password') {
+        appendLines([
+          makeLine([{ text: 'auth method > Email + Password', tone: 'cyan' }], { noTranslate: true }),
+          makeLine([{ text: 'Enter administrator email (^C to cancel):', tone: 'muted' }], {
+            noTranslate: true,
+          }),
+        ])
+        setAuthFlow({ step: 'email', pendingSudo: authFlow.pendingSudo })
+        return
+      }
+      if (choice.kind === 'email') {
+        appendLines([
+          makeLine([{ text: `email: ${choice.email}`, tone: 'cyan' }], { noTranslate: true }),
+          makeLine([{ text: 'Enter password (masked, ^C to cancel):', tone: 'muted' }], {
+            noTranslate: true,
+          }),
+        ])
+        setAuthFlow({ step: 'password', email: choice.email, pendingSudo: authFlow.pendingSudo })
+        return
+      }
+      setExitCode(1)
+      triggerShake()
+      appendLines([
+        makeLine(
+          [
+            { text: '[AUTH] ', tone: 'amber', bold: true },
+            { text: 'Choose 1 (Passkey), 2 (Password), enter an email, or press ^C to cancel.', tone: 'default' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+
+    if (authFlow.step === 'email') {
+      if (!isValidEmailInput(trimmed)) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [{ text: '[AUTH] Please enter a valid email address (^C to cancel).', tone: 'amber' }],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      appendLines([
+        makeLine([{ text: `email: ${trimmed}`, tone: 'cyan' }], { noTranslate: true }),
+        makeLine([{ text: 'Enter password (masked, ^C to cancel):', tone: 'muted' }], {
+          noTranslate: true,
+        }),
+      ])
+      setAuthFlow({ step: 'password', email: trimmed, pendingSudo: authFlow.pendingSudo })
+      return
+    }
+
+    if (authFlow.step === 'password') {
+      if (!raw) {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [{ text: '[AUTH] Password cannot be empty (^C to cancel).', tone: 'amber' }],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      appendLines([
+        makeLine([{ text: `password: ${maskSecretInput(raw)}`, tone: 'dim' }], { noTranslate: true }),
+      ])
+      void runPasswordAuth(authFlow.email || '', raw, authFlow.pendingSudo)
+    }
+  }
+
   function executeCommandItem(command: TowerCommand) {
     recordCmdHistory(command.id)
     setExitCode(0)
+    if (command.id !== 'reboot') echoCommand(command.id)
     const result = command.run()
     if (result === '__REBOOT__') {
       setQuery('')
@@ -782,11 +1427,10 @@ export default function TowerControl({
       setShowAllCommands(false)
       return
     }
-    echoCommand(command.id)
     if (Array.isArray(result) && result.length) {
       appendLines(result)
     } else if (
-      !['pit --status', 'pit --watch', 'radar', 'radio', 'contact'].includes(command.id)
+      !['pit --status', 'pit --watch', 'radar', 'radio', 'contact', 'login', 'login --passkey', 'logout', 'grid-start'].includes(command.id)
     ) {
       appendLines([
         makeLine(
@@ -833,9 +1477,24 @@ export default function TowerControl({
       return
     }
 
+    if (cmd === ':wq' || cmd === ':x') {
+      echoCommand(trimmed)
+      setQuery('')
+      setPicked(0)
+      setShowAllCommands(false)
+      setExitCode(0)
+      appendLines([
+        makeLine([{ text: '[VIM] Escaped cleanly. Use /admin to edit content.', tone: 'green' }], {
+          noTranslate: true,
+        }),
+      ])
+      markEgg('editor')
+      return
+    }
+
     if (cmd === 'reboot' || cmd === 'boot') {
       setExitCode(0)
-      setLines(buildBootLines(Date.now(), isAdmin))
+      setLines(buildBootLines(Date.now(), sessionAdmin))
       setQuery('')
       setShowAllCommands(false)
       return
@@ -852,6 +1511,36 @@ export default function TowerControl({
       return
     }
 
+    if (cmd === 'login' || cmd === 'passkey' || cmd === 'auth' || cmd === 'su') {
+      setExitCode(0)
+      const passArgs = cmd === 'passkey' ? ['--passkey'] : args
+      startLoginFlow(passArgs)
+      return
+    }
+
+    if (cmd === 'ssh') {
+      setExitCode(0)
+      const target = (args[0] || '').toLowerCase()
+      if (!target || target.includes('merak') || target.includes('paddock')) {
+        startLoginFlow(args.slice(1))
+      } else {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [{ text: `ssh: Could not resolve hostname ${args[0]}: Try merak@paddock`, tone: 'red' }],
+            { noTranslate: true },
+          ),
+        ])
+      }
+      return
+    }
+
+    if (cmd === 'logout' || cmd === 'signout') {
+      void runLogout()
+      return
+    }
+
     if (cmd === 'fastfetch' || cmd === 'merakfetch') {
       setExitCode(0)
       appendLines(
@@ -860,7 +1549,7 @@ export default function TowerControl({
           raceView: getRaceViewNow(Date.now()),
           cwd,
           themeLabel: getThemeLabel(),
-          isAdmin,
+          isAdmin: sessionAdmin,
         }),
       )
       return
@@ -872,10 +1561,85 @@ export default function TowerControl({
       return
     }
 
-    if (cmd === 'ls' || cmd === 'll') {
-      const showAll = cmd === 'll' || args.some(a => a.includes('a') || a === '--all')
+    if (cmd === 'ls' || cmd === 'll' || cmd === 'la') {
+      const showAll = cmd === 'll' || cmd === 'la' || args.some(a => a.includes('a') || a === '--all')
       setExitCode(0)
       appendLines(buildLsLines(showAll))
+      return
+    }
+
+    if (cmd === 'tree') {
+      const showAll = args.some(a => a.includes('a') || a === '--all')
+      setExitCode(0)
+      appendLines(buildTreeLines(showAll))
+      return
+    }
+
+    if (cmd === 'status' || cmd === 'version') {
+      setExitCode(0)
+      appendLines(
+        buildStatusLines({
+          meta: siteMeta,
+          raceView: getRaceViewNow(Date.now()),
+          cwd,
+          themeLabel: getThemeLabel(),
+          isAdmin: sessionAdmin,
+          locale,
+        }),
+      )
+      return
+    }
+
+    if (cmd === 'uptime') {
+      setExitCode(0)
+      appendLines(
+        buildUptimeLines(sessionStartedAt.current, Date.now(), siteMeta, getRaceViewNow(Date.now())),
+      )
+      return
+    }
+
+    if (cmd === 'history') {
+      setExitCode(0)
+      appendLines(buildHistoryLines(cmdHistory))
+      return
+    }
+
+    if (cmd === 'man') {
+      setExitCode(0)
+      appendLines(buildManLines(args[0]))
+      return
+    }
+
+    if (cmd === 'flights' || cmd === 'flight') {
+      setExitCode(0)
+      appendLines(buildFlightSummaryLines(siteMeta))
+      return
+    }
+
+    if (cmd === 'lang' || cmd === 'locale') {
+      const arg = args[0]?.toLowerCase()
+      const targetLocale =
+        arg === 'zh' || arg === 'zh-cn' || arg === 'cn'
+          ? 'zh-CN'
+          : arg === 'en' || arg === 'en-us'
+            ? 'en'
+            : locale === 'en'
+              ? 'zh-CN'
+              : 'en'
+      const secure = location.protocol === 'https:' ? '; Secure' : ''
+      document.cookie = `${localeCookie}=${targetLocale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+      document.cookie = `${adminLocaleCookie}=${targetLocale === 'en' ? 'en' : 'zh'}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            { text: '[LOCALE] ', tone: 'green', bold: true },
+            { text: `Switched interface language to ${targetLocale}.`, tone: 'cyan' },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      router.refresh()
       return
     }
 
@@ -885,6 +1649,46 @@ export default function TowerControl({
         makeLine([{ text: `${identity.homeDir}${path === '/' ? '' : path}`, tone: 'cyan' }], {
           noTranslate: true,
         }),
+      ])
+      return
+    }
+
+    if (cmd === 'hostname') {
+      setExitCode(0)
+      appendLines([makeLine([{ text: 'paddock.merakt.cn', tone: 'cyan' }], { noTranslate: true })])
+      return
+    }
+
+    if (cmd === 'id') {
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            {
+              text: sessionAdmin
+                ? 'uid=0(merak) gid=0(engineer) groups=0(engineer),51(ferrari),118(tower)'
+                : 'uid=51(guest) gid=51(observer) groups=51(observer),118(paddock)',
+              tone: sessionAdmin ? 'amber' : 'cyan',
+            },
+          ],
+          { noTranslate: true },
+        ),
+      ])
+      return
+    }
+
+    if (cmd === 'env') {
+      setExitCode(0)
+      appendLines([
+        makeLine(
+          [
+            {
+              text: `SHELL=/bin/merak-sh  USER=${identity.user}  SITE_ENV=${siteMeta.environment || 'production'}  BASE=ZSHC  LOCALE=${locale}`,
+              tone: 'muted',
+            },
+          ],
+          { noTranslate: true },
+        ),
       ])
       return
     }
@@ -924,7 +1728,7 @@ export default function TowerControl({
 
     if (cmd === 'cat') {
       const file = args[0] || ''
-      const content = buildCatLines(file, siteMeta)
+      const content = buildCatLines(file, siteMeta, pitLane)
       if (!content) {
         setExitCode(1)
         triggerShake()
@@ -943,6 +1747,9 @@ export default function TowerControl({
       }
       setExitCode(0)
       appendLines(content)
+      if (file.trim().replace(/^\.\//, '') === '.secret') {
+        markEgg('secret')
+      }
       return
     }
 
@@ -956,7 +1763,7 @@ export default function TowerControl({
       setExitCode(0)
       appendLines([
         makeLine(
-          isAdmin
+          sessionAdmin
             ? [
                 { text: `${identity.label} `, tone: 'amber', bold: true },
                 { text: '(engineer clearance · uid=0 · car #51)', tone: 'muted' },
@@ -1048,64 +1855,122 @@ export default function TowerControl({
       }
     }
 
+    // Easter Eggs
+    if (cmd === 'forza' || cmd === 'ferrari' || cmd === 'tifosi') {
+      setExitCode(0)
+      appendLines(buildForzaLines(Date.now()))
+      markEgg('forza')
+      return
+    }
+
+    if (cmd === 'squawk') {
+      setExitCode(0)
+      appendLines(buildSquawkLines(args[0]))
+      if (args[0] && /^[0-7]{4}$/.test(args[0].trim())) {
+        markEgg('squawk')
+      }
+      return
+    }
+
+    if (cmd === 'mayday') {
+      setExitCode(0)
+      appendLines(buildMaydayLines())
+      markEgg('squawk')
+      return
+    }
+
+    if (cmd === 'flyby') {
+      setExitCode(0)
+      startLiveAnimation(
+        'flyby',
+        FLYBY_TOTAL_FRAMES,
+        90,
+        buildFlybyFrame,
+        '[ATC] Low pass complete. Pull up and join left downwind.',
+        'flyby',
+      )
+      return
+    }
+
+    if (cmd === 'dragon' || cmd === 'rawr' || cmd === 'boop' || cmd === 'merak') {
+      setExitCode(0)
+      appendLines(buildDragonLines())
+      markEgg('dragon')
+      return
+    }
+
+    if (cmd === 'grid-start' || cmd === 'reflex' || cmd === 'lights') {
+      setExitCode(0)
+      startLightsOutGame()
+      return
+    }
+
+    if (cmd === 'matrix' || cmd === 'rain') {
+      setExitCode(0)
+      startLiveAnimation(
+        'matrix',
+        MATRIX_TOTAL_FRAMES,
+        110,
+        buildMatrixFrame,
+        '[BUS] Telemetry stream synchronized.',
+        'matrix',
+      )
+      return
+    }
+
+    if (cmd === 'coffee' || cmd === 'brew' || cmd === '418' || cmd === 'teapot') {
+      setExitCode(0)
+      appendLines(buildCoffeeLines())
+      markEgg('teapot')
+      return
+    }
+
+    if (cmd === 'vim' || cmd === 'vi' || cmd === 'nano' || cmd === 'emacs') {
+      setExitCode(0)
+      appendLines(buildEditorLines(cmd))
+      markEgg('editor')
+      return
+    }
+
+    if (cmd === 'fortune') {
+      setExitCode(0)
+      appendLines(buildFortuneLines(Date.now()))
+      return
+    }
+
+    if (cmd === 'sl') {
+      setExitCode(0)
+      appendLines(buildSlLines())
+      return
+    }
+
+    if (cmd === '42') {
+      setExitCode(0)
+      appendLines(buildAnswer42Lines())
+      return
+    }
+
+    if (cmd === 'xyzzy') {
+      setExitCode(0)
+      appendLines(buildXyzzyLines())
+      return
+    }
+
+    if (cmd === 'secrets' || cmd === 'eggs') {
+      setExitCode(0)
+      appendLines(buildSecretsStatusLines(discoveredEggsRef.current))
+      return
+    }
+
+    if (cmd === 'make' && rest.toLowerCase().includes('sandwich')) {
+      setExitCode(1)
+      appendLines(buildSandwichLines(false))
+      markEgg('sandwich')
+      return
+    }
+
     if (cmd === 'sudo') {
-      if (!isAdmin) {
-        setExitCode(1)
-        triggerShake()
-        appendLines([
-          makeLine(
-            [
-              { text: '[RACE CONTROL] ', tone: 'red', bold: true },
-              {
-                text: `${identity.user} is not in the sudoers file. This incident has been noted by FIA Stewards.`,
-                tone: 'amber',
-              },
-            ],
-            { noTranslate: true },
-          ),
-        ])
-        return
-      }
       const sub = args[0]?.toLowerCase() || 'help'
-      if (sub === 'help') {
-        setExitCode(0)
-        appendLines(buildSudoHelpLines())
-        return
-      }
-      if (sub === 'stats' || sub === 'status') {
-        setExitCode(0)
-        appendLines(buildAdminStatsLines(adminStats))
-        return
-      }
-      const sudoRoutes: Record<string, string> = {
-        admin: '/admin',
-        panel: '/admin',
-        maintenance: '/manage/maintenance',
-        pit: '/manage/maintenance',
-        import: '/manage/import',
-        friday: '/manage/fursuitfriday',
-        photo: '/manage/fursuitfriday',
-        post: '/admin/collections/posts',
-        posts: '/admin/collections/posts',
-        security: '/manage/security',
-        passkey: '/manage/security',
-        'pit-wall': '/pit-wall',
-        pitwall: '/pit-wall',
-      }
-      if (sudoRoutes[sub]) {
-        setExitCode(0)
-        appendLines([
-          makeLine(
-            [
-              { text: '[SUDO] ', tone: 'amber', bold: true },
-              { text: `Routing to ${sudoRoutes[sub]}...`, tone: 'default' },
-            ],
-            { noTranslate: true },
-          ),
-        ])
-        router.push(sudoRoutes[sub])
-        return
-      }
       if (sub === 'rm' && rest.includes('-rf')) {
         setExitCode(1)
         triggerShake()
@@ -1114,7 +1979,9 @@ export default function TowerControl({
             [
               { text: '[SAFETY CAR] ', tone: 'amber', bold: true },
               {
-                text: 'Even with engineer clearance, track surface deletion is locked.',
+                text: sessionAdmin
+                  ? 'Even with engineer clearance, track surface deletion is locked.'
+                  : `${identity.user} is not in the sudoers file. This incident has been noted by FIA Stewards.`,
                 tone: 'default',
               },
             ],
@@ -1123,18 +1990,27 @@ export default function TowerControl({
         ])
         return
       }
-      setExitCode(1)
-      triggerShake()
-      appendLines([
-        makeLine(
-          [
-            { text: `sudo: unknown command '${sub}'. `, tone: 'red' },
-            { text: "Try 'sudo help'.", tone: 'muted' },
-          ],
-          { noTranslate: true },
-        ),
-        ...buildSudoHelpLines(),
-      ])
+      if (rest.toLowerCase().includes('make me a sandwich')) {
+        setExitCode(0)
+        appendLines(buildSandwichLines(true))
+        markEgg('sandwich')
+        return
+      }
+      if (!sessionAdmin) {
+        setExitCode(0)
+        appendLines([
+          makeLine(
+            [
+              { text: '[SUDO] ', tone: 'amber', bold: true },
+              { text: 'Engineer clearance required. Initiating terminal authentication...', tone: 'default' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        startLoginFlow([], sub)
+        return
+      }
+      executeSudoSubcommand(sub, sessionAdmin)
       return
     }
 
@@ -1345,6 +2221,83 @@ export default function TowerControl({
       return
     }
 
+    if (authFlow) {
+      if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault()
+        if (authFlow.step !== 'verifying') {
+          setAuthFlow(null)
+          setQuery('')
+          setExitCode(130)
+          appendLines([
+            makeLine([{ text: '^C', tone: 'amber' }], { noTranslate: true }),
+            makeLine([{ text: '[AUTH] Authentication cancelled.', tone: 'muted' }], {
+              noTranslate: true,
+            }),
+          ])
+        }
+        return
+      }
+      if (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault()
+        return
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        handleAuthInput(query)
+      }
+      return
+    }
+
+    if (liveMode === 'lights') {
+      if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault()
+        clearAsyncShell()
+        appendLines([makeLine([{ text: '^C', tone: 'amber' }], { noTranslate: true })])
+        return
+      }
+      if ((e.key === ' ' || e.key === 'Enter') && !query) {
+        e.preventDefault()
+        const st = lightsStateRef.current
+        if (st.phase === 'arming' || st.phase === 'holding') {
+          for (const timer of lightsTimers.current) clearTimeout(timer)
+          lightsTimers.current.clear()
+          lightsStateRef.current = { ...st, phase: 'jump' }
+          setExitCode(1)
+          triggerShake()
+          setLiveLines(buildLightsOutFrame({ phase: 'jump', lit: st.lit, bestMs: st.bestMs }))
+          return
+        }
+        if (st.phase === 'go') {
+          const ms = Math.max(1, Math.round(performance.now() - st.goAt))
+          const bestMs = st.bestMs == null ? ms : Math.min(st.bestMs, ms)
+          lightsStateRef.current = { phase: 'result', lit: 0, goAt: st.goAt, bestMs, ms }
+          setExitCode(0)
+          setLiveLines(buildLightsOutFrame({ phase: 'result', lit: 0, ms, bestMs }))
+          appendLines(buildLightsOutFrame({ phase: 'result', lit: 0, ms, bestMs }))
+          markEgg('lights')
+          return
+        }
+        if (st.phase === 'result' || st.phase === 'jump') {
+          clearAsyncShell()
+          return
+        }
+      }
+      if (e.key.toLowerCase() === 'r' && !query) {
+        const st = lightsStateRef.current
+        if (st.phase === 'result' || st.phase === 'jump') {
+          e.preventDefault()
+          startLightsOutGame()
+          return
+        }
+      }
+      if (e.key.toLowerCase() === 'q' && !query) {
+        e.preventDefault()
+        clearAsyncShell()
+        appendLines([makeLine([{ text: '[STOP] Grid start test closed.', tone: 'muted' }], { noTranslate: true })])
+        return
+      }
+    }
+
     if (e.ctrlKey && e.key.toLowerCase() === 'c') {
       e.preventDefault()
       if (liveMode !== 'shell') {
@@ -1436,7 +2389,7 @@ export default function TowerControl({
           appendLines([
             makeLine(
               [
-                { text: `${identity.label} `, tone: isAdmin ? 'amber' : 'cyan', bold: true },
+                { text: `${identity.label} `, tone: sessionAdmin ? 'amber' : 'cyan', bold: true },
                 { text: `${cwd} `, tone: 'blue' },
                 { text: identity.glyph, tone: exitCode === 0 ? 'green' : 'red', bold: true },
               ],
@@ -1513,7 +2466,9 @@ export default function TowerControl({
               aria-label="@i18n:terminal.restore@"
             >
               <code data-i18n="off">&gt;_</code>
-              <strong data-i18n="off">{identity.label}</strong>
+              <strong data-i18n="off" data-admin={sessionAdmin ? 'true' : undefined}>
+                {identity.label}
+              </strong>
               <span className="tower-dock-cwd" data-i18n="off">
                 {cwd}
               </span>
@@ -1603,6 +2558,19 @@ export default function TowerControl({
           data-maximized={maximized ? 'true' : undefined}
           onCancel={e => {
             e.preventDefault()
+            if (authFlow) {
+              if (authFlow.step !== 'verifying') {
+                setAuthFlow(null)
+                setQuery('')
+                setExitCode(130)
+                appendLines([
+                  makeLine([{ text: '[AUTH] Authentication cancelled.', tone: 'muted' }], {
+                    noTranslate: true,
+                  }),
+                ])
+              }
+              return
+            }
             close()
           }}
           onClose={() => {
@@ -1691,8 +2659,8 @@ export default function TowerControl({
 
               <div className="tower-title" data-i18n="off">
                 <span>TOWER CONTROL // {identity.label}</span>
-                <small data-admin={isAdmin ? 'true' : undefined}>
-                  {isAdmin ? 'ENGINEER' : 'PADDOCK · 51'}
+                <small data-admin={sessionAdmin ? 'true' : undefined}>
+                  {sessionAdmin ? 'ENGINEER' : 'PADDOCK · 51'}
                 </small>
               </div>
 
@@ -1731,7 +2699,16 @@ export default function TowerControl({
                   <div className="tower-live-frame" data-i18n="off">
                     <div className="tower-live-bar">
                       <span data-tone="cyan" data-bold="true">
-                        ● {liveMode === 'watch' ? 'LIVE TIMING FEED' : 'PADDOCK RADAR SWEEP'}
+                        ●{' '}
+                        {liveMode === 'watch'
+                          ? 'LIVE TIMING FEED'
+                          : liveMode === 'flyby'
+                            ? 'HGH TOWER // FLYBY'
+                            : liveMode === 'matrix'
+                              ? 'AVIONICS BUS STREAM'
+                              : liveMode === 'lights'
+                                ? 'FIVE-LIGHT START CHALLENGE'
+                                : 'PADDOCK RADAR SWEEP'}
                       </span>
                       <button
                         type="button"
@@ -1749,29 +2726,55 @@ export default function TowerControl({
                 )}
               </div>
 
-              <div className="tower-prompt-row" data-shake={shaking ? 'true' : undefined}>
+              <div
+                className="tower-prompt-row"
+                data-shake={shaking ? 'true' : undefined}
+                data-auth={authFlow ? 'true' : undefined}
+              >
                 <label className="tower-prompt" htmlFor="tower-command" data-i18n="off">
-                  <span data-tone={isAdmin ? 'amber' : 'cyan'} data-bold="true">
-                    {identity.label}
-                  </span>
-                  <span data-tone="blue">{cwd}</span>
-                  {isAdmin && (
-                    <span className="tower-prompt-pill" data-tone="amber">
-                      ENGINEER
-                    </span>
+                  {authFlow ? (
+                    <>
+                      <span data-tone="amber" data-bold="true">
+                        auth@{SHELL_HOST}
+                      </span>
+                      <span data-tone="cyan">
+                        {authFlow.step === 'method'
+                          ? 'method[1/2]'
+                          : authFlow.step === 'email'
+                            ? 'email'
+                            : authFlow.step === 'password'
+                              ? `pw(${authFlow.email})`
+                              : 'verifying'}
+                      </span>
+                      <span className="tower-prompt-arrow" data-tone="amber" data-bold="true">
+                        :
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span data-tone={sessionAdmin ? 'amber' : 'cyan'} data-bold="true">
+                        {identity.label}
+                      </span>
+                      <span data-tone="blue">{cwd}</span>
+                      {sessionAdmin && (
+                        <span className="tower-prompt-pill" data-tone="amber">
+                          ENGINEER
+                        </span>
+                      )}
+                      {currentRaceStatus && (
+                        <span className="tower-prompt-pill" data-tone={currentRaceStatus.tone}>
+                          {currentRaceStatus.text}
+                        </span>
+                      )}
+                      <span
+                        className="tower-prompt-arrow"
+                        data-tone={exitCode === 0 ? 'green' : 'red'}
+                        data-bold="true"
+                      >
+                        {identity.glyph}
+                      </span>
+                    </>
                   )}
-                  {currentRaceStatus && (
-                    <span className="tower-prompt-pill" data-tone={currentRaceStatus.tone}>
-                      {currentRaceStatus.text}
-                    </span>
-                  )}
-                  <span
-                    className="tower-prompt-arrow"
-                    data-tone={exitCode === 0 ? 'green' : 'red'}
-                    data-bold="true"
-                  >
-                    {identity.glyph}
-                  </span>
                 </label>
 
                 <div
@@ -1780,7 +2783,9 @@ export default function TowerControl({
                   data-native-caret={!showBlockCursor ? 'true' : undefined}
                 >
                   <div className="tower-input-mirror" aria-hidden="true" data-i18n="off">
-                    <span className="tower-typed">{query}</span>
+                    <span className="tower-typed">
+                      {authFlow?.step === 'password' ? maskSecretInput(query) : query}
+                    </span>
                     {showBlockCursor && (
                       <span className={`tower-block-cursor${inputFocused ? ' is-focused' : ''}`} />
                     )}
@@ -1788,8 +2793,16 @@ export default function TowerControl({
                   </div>
                   <input
                     id="tower-command"
+                    type={authFlow?.step === 'password' ? 'password' : 'text'}
+                    disabled={authFlow?.step === 'verifying'}
                     spellCheck={false}
-                    autoComplete="off"
+                    autoComplete={
+                      authFlow?.step === 'email'
+                        ? 'username'
+                        : authFlow?.step === 'password'
+                          ? 'current-password'
+                          : 'off'
+                    }
                     autoCapitalize="off"
                     ref={input}
                     role="combobox"
@@ -1801,9 +2814,15 @@ export default function TowerControl({
                     }
                     value={query}
                     placeholder={
-                      liveMode !== 'shell'
-                        ? t('terminal.watchActive')
-                        : t('terminal.placeholder')
+                      authFlow?.step === 'method'
+                        ? t('terminal.authPlaceholderMethod')
+                        : authFlow?.step === 'email'
+                          ? t('terminal.authPlaceholderEmail')
+                          : authFlow?.step === 'password'
+                            ? t('terminal.authPlaceholderPassword')
+                            : liveMode !== 'shell'
+                              ? t('terminal.watchActive')
+                              : t('terminal.placeholder')
                     }
                     onFocus={e => {
                       setInputFocused(true)
@@ -1830,9 +2849,9 @@ export default function TowerControl({
               </div>
             </div>
 
-            {!showDrawer && liveMode === 'shell' && (
+            {!authFlow && !showDrawer && liveMode === 'shell' && (
               <div className="tower-quickbar" data-i18n="off">
-                {QUICK_CHIP_IDS.map(id => {
+                {[...QUICK_CHIP_IDS, sessionAdmin ? 'sudo stats' : 'login'].map(id => {
                   const cmd = allCommands.find(c => c.id === id)
                   if (!cmd) return null
                   return (
@@ -1885,13 +2904,16 @@ export default function TowerControl({
 
             <footer className="tower-statusbar">
               <div className="tower-status-pills" data-i18n="off">
-                <span className="tower-mode-pill" data-mode={liveMode}>
-                  {liveMode.toUpperCase()}
+                <span className="tower-mode-pill" data-mode={authFlow ? 'auth' : liveMode}>
+                  {authFlow ? 'AUTH' : liveMode.toUpperCase()}
                 </span>
                 <span className="tower-cwd-pill">{cwd}</span>
                 <span className="tower-exit-pill" data-err={exitCode !== 0 ? 'true' : undefined}>
                   EXIT {exitCode}
                 </span>
+                {discoveredEggs.size > 0 && (
+                  <span className="tower-cwd-pill">EGGS {discoveredEggs.size}/10</span>
+                )}
                 {showAllCommands && !query.trim() && (
                   <button
                     type="button"
@@ -1903,7 +2925,13 @@ export default function TowerControl({
                 )}
               </div>
               <span className="tower-status-hint">
-                {liveMode !== 'shell' ? '@i18n:terminal.watchActive@' : '@i18n:terminal.statusHint@'}
+                {authFlow
+                  ? '@i18n:terminal.statusHintAuth@'
+                  : liveMode === 'lights'
+                    ? '@i18n:terminal.statusHintLights@'
+                    : liveMode !== 'shell'
+                      ? '@i18n:terminal.watchActive@'
+                      : '@i18n:terminal.statusHint@'}
               </span>
             </footer>
           </div>

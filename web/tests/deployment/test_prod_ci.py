@@ -202,6 +202,79 @@ class ProdCITests(unittest.TestCase):
                             break
                         self.assertNotIn('${{', follow)
 
+        self.assertIn('DEPLOY_BARK_KEY: ${{ secrets.DEPLOY_BARK_KEY }}', text)
+        self.assertIn('DEPLOY_NOTIFY_EMAIL: ${{ secrets.DEPLOY_NOTIFY_EMAIL }}', text)
+
+    def test_main_notifies_on_deployed_success_and_failure_but_skips_dry_run(self):
+        events = []
+
+        class FakeNotify:
+            @staticmethod
+            def read_commit_subject(repo, commit):
+                return 'test subject'
+
+            @staticmethod
+            def notify_deploy(event, env=None):
+                events.append(event)
+                return {'bark': 'sent', 'email': 'skipped', 'errors': []}
+
+        class FakeShared:
+            @staticmethod
+            def is_truthy(val):
+                return str(val or '').strip().lower() in ('1', 'true', 'yes')
+
+            @staticmethod
+            def resolve_commit(repo, supplied=None):
+                return 'a' * 40
+
+            @staticmethod
+            def verify_source(web):
+                return None
+
+        with (
+            patch.object(prod_ci, 'load_beta_ci_module', return_value=FakeShared()),
+            patch.object(prod_ci, 'load_notify_module', return_value=FakeNotify()),
+            patch.object(prod_ci, 'build_source_archive', return_value=(Path('/tmp/fake.tar.xz'), 'b' * 64)),
+            patch.object(prod_ci, 'upload_and_activate'),
+            patch.object(prod_ci.Path, 'stat', return_value=type('S', (), {'st_size': 2048})()),
+            patch.dict(os.environ, {**self.valid_env, 'GITHUB_EVENT_NAME': 'workflow_dispatch'}, clear=True),
+            patch('sys.argv', ['prod-ci-deploy.py']),
+        ):
+            prod_ci.main()
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['environment'], 'production')
+        self.assertEqual(events[0]['status'], 'success')
+
+        events.clear()
+        with (
+            patch.object(prod_ci, 'load_beta_ci_module', return_value=FakeShared()),
+            patch.object(prod_ci, 'load_notify_module', return_value=FakeNotify()),
+            patch.object(prod_ci, 'build_source_archive', return_value=(Path('/tmp/fake.tar.xz'), 'b' * 64)),
+            patch.object(prod_ci, 'upload_and_activate', side_effect=RuntimeError('ssh failed')),
+            patch.object(prod_ci.Path, 'stat', return_value=type('S', (), {'st_size': 2048})()),
+            patch.dict(os.environ, {**self.valid_env, 'GITHUB_EVENT_NAME': 'workflow_dispatch'}, clear=True),
+            patch('sys.argv', ['prod-ci-deploy.py']),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'ssh failed'):
+                prod_ci.main()
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['status'], 'failed')
+        self.assertIn('ssh failed', events[0]['error'])
+
+        events.clear()
+        with (
+            patch.object(prod_ci, 'load_beta_ci_module', return_value=FakeShared()),
+            patch.object(prod_ci, 'load_notify_module', return_value=FakeNotify()),
+            patch.object(prod_ci, 'build_and_verify_dry_run', return_value=(Path('/tmp/fake.tar.gz'), 'c' * 64)),
+            patch.dict(os.environ, {'PROD_DRY_RUN': 'true'}, clear=True),
+            patch('sys.argv', ['prod-ci-deploy.py']),
+        ):
+            prod_ci.main()
+
+        self.assertEqual(events, [])
+
 
 if __name__ == '__main__':
     unittest.main()

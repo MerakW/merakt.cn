@@ -50,4 +50,13 @@ jobs:
           PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
           PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           PROD_SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+          DEPLOY_BARK_KEY: ${{ secrets.DEPLOY_BARK_KEY }}
+          DEPLOY_BARK_SERVER_URL: ${{ secrets.DEPLOY_BARK_SERVER_URL }}
+          DEPLOY_SMTP_HOST: ${{ secrets.DEPLOY_SMTP_HOST }}
+          DEPLOY_SMTP_PORT: ${{ secrets.DEPLOY_SMTP_PORT }}
+          DEPLOY_SMTP_SECURE: ${{ secrets.DEPLOY_SMTP_SECURE }}
+          DEPLOY_SMTP_USER: ${{ secrets.DEPLOY_SMTP_USER }}
+          DEPLOY_SMTP_PASS: ${{ secrets.DEPLOY_SMTP_PASS }}
+          DEPLOY_MAIL_FROM: ${{ secrets.DEPLOY_MAIL_FROM }}
+          DEPLOY_NOTIFY_EMAIL: ${{ secrets.DEPLOY_NOTIFY_EMAIL }}
         run: python3 web/scripts/prod-ci-deploy.py

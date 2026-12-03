@@ -5,20 +5,55 @@ import type { TowerBox } from '../src/lib/pit-lane'
 import {
   BOOT_ART,
   buildAdminStatsLines,
+  buildAuthBannerLines,
   buildBootLines,
   buildCatLines,
+  buildFlightSummaryLines,
+  buildHistoryLines,
   buildLsLines,
+  buildManLines,
   buildMetarLines,
   buildNeofetchLines,
   buildRadarFrame,
+  buildStatusLines,
   buildSudoHelpLines,
+  buildTreeLines,
+  buildUptimeLines,
   formatColoredRaceTable,
   getAutocomplete,
+  HIDDEN_VIRTUAL_FILES,
+  isValidEmailInput,
+  maskSecretInput,
+  parseAuthMethodChoice,
   parseCommandLine,
+  PUBLIC_VIRTUAL_FILES,
   resolveCdPath,
   routeToCwd,
   shellIdentity,
+  VIRTUAL_DIRS,
 } from '../src/lib/tower-shell'
+import {
+  buildAnswer42Lines,
+  buildCoffeeLines,
+  buildDragonLines,
+  buildEditorLines,
+  buildFlybyFrame,
+  buildFortuneLines,
+  buildForzaLines,
+  buildLightsOutFrame,
+  buildMatrixFrame,
+  buildMaydayLines,
+  buildSandwichLines,
+  buildSecretsStatusLines,
+  buildSlLines,
+  buildSquawkLines,
+  buildXyzzyLines,
+  EASTER_EGG_IDS,
+  FLYBY_TOTAL_FRAMES,
+  formatEggUnlockLine,
+  gradeReactionTime,
+  MATRIX_TOTAL_FRAMES,
+} from '../src/lib/tower-eggs'
 
 const samplePitLane: TowerBox[] = [
   { tla: 'AAA', name: 'Alpha Team', state: 'green', frequency: '118.425', tyre: 'S' },
@@ -186,7 +221,8 @@ test('neofetch, metar, ls, cat, colored race table and radar frame build valid T
 
   const lsPublic = buildLsLines(false)
   const lsAll = buildLsLines(true)
-  assert.equal(lsAll.length, lsPublic.length + 1)
+  assert.equal(lsPublic.length, VIRTUAL_DIRS.length + PUBLIC_VIRTUAL_FILES.length)
+  assert.equal(lsAll.length, lsPublic.length + HIDDEN_VIRTUAL_FILES.length)
 
   const secret = buildCatLines('.secret', {})
   assert.ok(secret && secret.length > 0)
@@ -198,4 +234,134 @@ test('neofetch, metar, ls, cat, colored race table and radar frame build valid T
     const text = row.spans.map(s => s.text).join('')
     assert.match(text, /^[\x20-\x7E]+$/)
   }
+})
+
+test('terminal auth helpers parse choices, validate emails, mask secrets and build banners', () => {
+  assert.deepEqual(parseAuthMethodChoice(''), { kind: 'passkey' })
+  assert.deepEqual(parseAuthMethodChoice('1'), { kind: 'passkey' })
+  assert.deepEqual(parseAuthMethodChoice('passkey'), { kind: 'passkey' })
+  assert.deepEqual(parseAuthMethodChoice('2'), { kind: 'password' })
+  assert.deepEqual(parseAuthMethodChoice('password'), { kind: 'password' })
+  assert.deepEqual(parseAuthMethodChoice('merak@merakt.cn'), {
+    kind: 'email',
+    email: 'merak@merakt.cn',
+  })
+  assert.deepEqual(parseAuthMethodChoice('nonsense'), { kind: 'invalid' })
+
+  assert.equal(isValidEmailInput('merak@merakt.cn'), true)
+  assert.equal(isValidEmailInput('not-an-email'), false)
+  assert.equal(maskSecretInput('secret'), '••••••')
+
+  const bannerPasskey = buildAuthBannerLines(true, 'stats')
+  assert.ok(bannerPasskey.some(l => l.spans.some(s => s.text.includes('sudo stats'))))
+  assert.ok(bannerPasskey.some(l => l.spans.some(s => s.text.includes('Passkey'))))
+
+  const bannerNoPasskey = buildAuthBannerLines(false)
+  assert.ok(bannerNoPasskey.some(l => l.spans.some(s => s.text.includes('administrator email'))))
+})
+
+test('expanded virtual files, tree, status, uptime, history, man, flights and autocomplete work', () => {
+  for (const file of ['merak.profile', 'frequency.conf', '.pitwall-memo', '.env', '/etc/passwd']) {
+    const lines = buildCatLines(file, { commit: 'ABC1234' }, samplePitLane)
+    assert.ok(lines && lines.length > 0, `expected cat output for ${file}`)
+  }
+
+  const treePublic = buildTreeLines(false)
+  const treeAll = buildTreeLines(true)
+  assert.equal(treePublic.length, 1 + VIRTUAL_DIRS.length + PUBLIC_VIRTUAL_FILES.length)
+  assert.equal(treeAll.length, treePublic.length + HIDDEN_VIRTUAL_FILES.length)
+
+  const now = Date.UTC(2026, 11, 2, 12, 5, 0)
+  const view = raceView(samplePitLane.map(({ tla, state, tyre }) => ({ tla, state, tyre })), now)
+  const statusLines = buildStatusLines({
+    meta: { environment: 'beta', commit: 'ABC1234', deployedAt: '2026-12-02T04:00:00Z' },
+    raceView: view,
+    cwd: '~',
+    themeLabel: 'dark',
+    isAdmin: true,
+    locale: 'zh-CN',
+  })
+  const statusText = statusLines.map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(statusText.includes('BETA'))
+  assert.ok(statusText.includes('ABC1234'))
+  assert.ok(statusText.includes('ENGINEER'))
+
+  const uptimeLines = buildUptimeLines(now - 95_000, now, { deployedAt: '2026-12-01T12:05:00Z' }, view)
+  assert.ok(uptimeLines[0].spans.some(s => s.text.includes('1m 35s')))
+
+  assert.ok(buildHistoryLines([])[0].spans[0].text.includes('empty'))
+  assert.equal(buildHistoryLines(['help', 'neofetch']).length, 2)
+
+  assert.ok(buildManLines('login').some(l => l.spans.some(s => s.text.includes('WebAuthn'))))
+  assert.ok(buildManLines('unknown').some(l => l.spans.some(s => s.text.includes('No manual entry'))))
+  assert.ok(buildFlightSummaryLines({ flightCount: 12, latestFlightNumber: 'CA1701', latestRoute: 'HGH -> PEK' }).length >= 3)
+
+  assert.deepEqual(getAutocomplete('login --pa', [], samplePitLane), {
+    ghost: 'sskey',
+    bestMatch: 'login --passkey',
+  })
+  assert.deepEqual(getAutocomplete('lang e', [], samplePitLane), {
+    ghost: 'n',
+    bestMatch: 'lang en',
+  })
+  assert.deepEqual(getAutocomplete('man lo', [], samplePitLane), {
+    ghost: 'gin',
+    bestMatch: 'man login',
+  })
+  assert.deepEqual(getAutocomplete('squawk 00', [], samplePitLane), {
+    ghost: '51',
+    bestMatch: 'squawk 0051',
+  })
+})
+
+test('easter eggs produce valid ASCII art, safe outputs and track discoveries', () => {
+  assert.ok(buildForzaLines(0).some(l => l.spans.some(s => s.text.includes('SCUDERIA #51'))))
+  assert.ok(buildSquawkLines('7700')[0].spans.some(s => s.text.includes('MAYDAY')))
+  assert.ok(buildSquawkLines('7600')[0].spans.some(s => s.text.includes('NORDO')))
+  assert.ok(buildSquawkLines('7500')[0].spans.some(s => s.text.includes('dragon')))
+  assert.ok(buildSquawkLines('0051')[0].spans.some(s => s.text.includes('CAR #51')))
+  assert.ok(buildSquawkLines('1200')[0].spans.some(s => s.text.includes('1090 MHz')))
+  assert.ok(buildSquawkLines('9999')[0].spans.some(s => s.tone === 'red'))
+  assert.ok(buildSquawkLines('')[0].spans.some(s => s.text.includes('Usage:')))
+  assert.ok(buildMaydayLines()[0].spans.some(s => s.text.includes('PRIORITY')))
+
+  for (let frame = 0; frame <= FLYBY_TOTAL_FRAMES; frame += 1) {
+    const lines = buildFlybyFrame(frame)
+    for (const line of lines.slice(1, 4)) {
+      const text = line.spans.map(s => s.text).join('')
+      assert.match(text, /^[\x20-\x7E]+$/)
+      assert.ok(text.length <= 56, `flyby frame ${frame} too wide (${text.length})`)
+    }
+  }
+
+  for (const row of buildDragonLines().slice(0, 5)) {
+    const text = row.spans.map(s => s.text).join('')
+    assert.match(text, /^[\x20-\x7E]+$/)
+    assert.ok(text.length <= 56, `dragon art too wide (${text.length})`)
+  }
+
+  const matrix = buildMatrixFrame(MATRIX_TOTAL_FRAMES - 1)
+  assert.equal(matrix.length, 9)
+
+  assert.equal(gradeReactionTime(180).tone, 'purple')
+  assert.equal(gradeReactionTime(240).tone, 'green')
+  assert.equal(gradeReactionTime(320).tone, 'cyan')
+  assert.equal(gradeReactionTime(450).tone, 'amber')
+  assert.ok(buildLightsOutFrame({ phase: 'arming', lit: 3 }).some(l => l.spans.some(s => s.text.includes('[ * ] '))))
+  assert.ok(buildLightsOutFrame({ phase: 'result', lit: 0, ms: 195, bestMs: 195 }).some(l => l.spans.some(s => s.text.includes('195 ms'))))
+
+  assert.ok(buildCoffeeLines()[0].spans.some(s => s.text.includes('418')))
+  assert.ok(buildEditorLines('vim')[0].spans.some(s => s.text.includes('trapped in vim')))
+  assert.ok(buildSandwichLines(false)[0].spans.some(s => s.text.includes('Make it yourself')))
+  assert.ok(buildSandwichLines(true)[0].spans.some(s => s.text.includes('focaccia')))
+  assert.ok(buildFortuneLines(1).length === 1)
+  assert.ok(buildSlLines().length === 5)
+  assert.ok(buildAnswer42Lines()[0].spans[0].text.startsWith('42'))
+  assert.ok(buildXyzzyLines()[0].spans[0].text.includes('Nothing happens'))
+
+  const discovered = new Set<string>(['forza', 'dragon'])
+  const unlock = formatEggUnlockLine('forza', discovered.size)
+  assert.ok(unlock.spans.some(s => s.text.includes(`2/${EASTER_EGG_IDS.length}`)))
+  const status = buildSecretsStatusLines(discovered)
+  assert.equal(status.length, 1 + EASTER_EGG_IDS.length)
 })

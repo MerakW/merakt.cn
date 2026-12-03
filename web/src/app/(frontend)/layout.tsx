@@ -104,13 +104,16 @@ export default async function Layout({ children }: { children: React.ReactNode }
     latestRoute: latestFlight ? `${latestFlight.from} -> ${latestFlight.to}` : undefined,
     latestFlightNumber: latestFlight?.flightNumber || undefined,
     latestNote: standbyNote,
+    environment: (isBeta ? 'beta' : process.env.NEXT_PUBLIC_LOCAL_MEDIA === '1' ? 'local' : 'production') as 'production' | 'beta' | 'local',
+    deployedAt: process.env.DEPLOYED_AT || process.env.NEXT_PUBLIC_BUILD_AT || undefined,
+    userName: user?.name || undefined,
   }
   return <html className={`${barlow.variable} ${plex.variable}`} lang={locale} suppressHydrationWarning><head><style>{arrivalBootCSS}</style><script dangerouslySetInnerHTML={{__html:arrivalBootScript}}/><link rel="preload" href={imageURL('/fonts/Formula1-Black.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><link rel="preload" href={imageURL('/fonts/Formula1-Regular.ttf')} as="font" type="font/ttf" crossOrigin="anonymous"/><style>{formula1FontFaces}</style><script dangerouslySetInnerHTML={{__html:`try{var t=sessionStorage.getItem('merak-visit-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.telemetry=String(sessionStorage.getItem('merak-telemetry')==='true');sessionStorage.removeItem('merak-cockpit');if(sessionStorage.getItem('merak-flight-deck')==='1'){document.documentElement.dataset.cockpit='flight';document.documentElement.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}`}} /></head><body><BetaBanner /><SiteArrival /><LocaleProvider locale={locale}><Localized>
     <a className="skip-link" href="#main">{"@i18n:site.skipToContent@"}</a>
     <header className="site-nav"><a className="brand" href="/" aria-label="@i18n:site.homeLabel@"><span className="brand-wings" aria-hidden="true">//</span><span className="brand-word">MERAK</span><span className="brand-caption">DIGITAL<br />PADDOCK</span></a><SiteNav /><div className="nav-tools"><RaceControl mode={settings.trackMode} forza={settings.forzaFerrari} /><ThemeControl /><LanguageControl adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} /></div></header>
     <FlightDeck />
     <main className="site-main" id="main" tabIndex={-1}>{children}</main>
-    <TowerControl latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} siteMeta={towerSiteMeta} isAdmin={Boolean(user)} adminStats={adminStats} />
+    <TowerControl latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} siteMeta={towerSiteMeta} isAdmin={Boolean(user)} adminStats={adminStats} adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} />
     <TeamRadio note={latestNote} />
     <PaddockStandby latestFlight={standbyFlight} latestNote={standbyNote} />
     <footer className="site-footer">

@@ -395,6 +395,9 @@ html[data-cockpit=flight] .tower-launch kbd{
   border-color:var(--term-red);
   animation:tower-shake .22s ease-in-out both;
 }
+.tower-prompt-row[data-auth=true]{
+  border-color:var(--term-amber);
+}
 .tower-prompt{
   display:inline-flex;
   align-items:center;
@@ -613,9 +616,19 @@ html[data-cockpit=flight] .tower-launch kbd{
   color:var(--term-amber);
   border-color:var(--term-amber);
 }
-.tower-mode-pill[data-mode=radar]{
+.tower-mode-pill[data-mode=radar],
+.tower-mode-pill[data-mode=flyby],
+.tower-mode-pill[data-mode=matrix]{
   color:var(--term-cyan);
   border-color:var(--term-cyan);
+}
+.tower-mode-pill[data-mode=auth]{
+  color:var(--term-amber);
+  border-color:var(--term-amber);
+}
+.tower-mode-pill[data-mode=lights]{
+  color:var(--term-red);
+  border-color:var(--term-red);
 }
 .tower-cwd-pill{
   padding:2px 7px;
@@ -767,6 +780,9 @@ html[data-cockpit=flight] .tower-launch kbd{
 .tower-dock-restore strong{
   color:#67c4bc;
   font-weight:600;
+}
+.tower-dock-restore strong[data-admin=true]{
+  color:#e2ae59;
 }
 .tower-dock-cwd{
   color:#6d98e8;

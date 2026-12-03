@@ -49,8 +49,93 @@ export const SUDO_SUBCOMMANDS = [
   'security',
   'pit-wall',
   'stats',
+  'logout',
   'help',
 ] as const
+
+export type TerminalAuthFlow =
+  | null
+  | {
+      step: 'method' | 'email' | 'password' | 'verifying'
+      email?: string
+      pendingSudo?: string
+    }
+
+const EMAIL_INPUT_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function isValidEmailInput(raw: string): boolean {
+  return EMAIL_INPUT_PATTERN.test(raw.trim())
+}
+
+export function maskSecretInput(value: string): string {
+  return '•'.repeat(value.length)
+}
+
+export function parseAuthMethodChoice(
+  raw: string,
+): { kind: 'passkey' } | { kind: 'password' } | { kind: 'email'; email: string } | { kind: 'invalid' } {
+  const trimmed = raw.trim()
+  const lower = trimmed.toLowerCase()
+  if (!lower || lower === '1' || lower === 'p' || lower === 'passkey' || lower === 'webauthn') {
+    return { kind: 'passkey' }
+  }
+  if (lower === '2' || lower === 'w' || lower === 'password' || lower === 'email') {
+    return { kind: 'password' }
+  }
+  if (trimmed.includes('@') && isValidEmailInput(trimmed)) {
+    return { kind: 'email', email: trimmed }
+  }
+  return { kind: 'invalid' }
+}
+
+export function buildAuthBannerLines(passkeySupported: boolean, pendingSudo?: string): TermLine[] {
+  const lines: TermLine[] = [
+    makeLine(
+      [
+        { text: 'RACE CONTROL // ENGINEER CLEARANCE', tone: 'amber', bold: true },
+        ...(pendingSudo ? [{ text: ` (pending: sudo ${pendingSudo})`, tone: 'cyan' as const }] : []),
+      ],
+      { noTranslate: true },
+    ),
+  ]
+
+  if (passkeySupported) {
+    lines.push(
+      makeLine(
+        [
+          { text: '  [1] ', tone: 'green', bold: true },
+          { text: 'Passkey (WebAuthn / Touch ID / Face ID) ', tone: 'default' },
+          { text: '[default: Enter]', tone: 'cyan' },
+        ],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [
+          { text: '  [2] ', tone: 'cyan', bold: true },
+          { text: 'Email + Password ', tone: 'default' },
+          { text: '(or type email directly)', tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [{ text: '  Select 1/2 or press ^C / ESC to cancel.', tone: 'dim' }],
+        { noTranslate: true },
+      ),
+    )
+  } else {
+    lines.push(
+      makeLine(
+        [
+          { text: '[AUTH] ', tone: 'cyan', bold: true },
+          { text: 'Passkey unavailable in this context. Enter administrator email (^C to cancel):', tone: 'default' },
+        ],
+        { noTranslate: true },
+      ),
+    )
+  }
+
+  return lines
+}
 
 export function shellIdentity(isAdmin: boolean) {
   return isAdmin
@@ -76,6 +161,9 @@ export type TowerSiteMeta = {
   latestRoute?: string
   latestFlightNumber?: string
   latestNote?: { text: string; date: string }
+  environment?: 'production' | 'beta' | 'local'
+  deployedAt?: string
+  userName?: string
 }
 
 export type ParsedCommand = {
@@ -219,7 +307,16 @@ export const VIRTUAL_DIRS: VirtualDir[] = [
   { name: 'merak', route: '/merak', note: 'pilot profile' },
 ]
 
-export const VIRTUAL_FILES = ['README.md', 'flight-log.json', '.secret'] as const
+export const PUBLIC_VIRTUAL_FILES = [
+  'README.md',
+  'flight-log.json',
+  'merak.profile',
+  'frequency.conf',
+] as const
+
+export const HIDDEN_VIRTUAL_FILES = ['.secret', '.pitwall-memo', '.env'] as const
+
+export const VIRTUAL_FILES = [...PUBLIC_VIRTUAL_FILES, ...HIDDEN_VIRTUAL_FILES] as const
 
 const ROUTE_TO_DIR = new Map(VIRTUAL_DIRS.map(dir => [dir.route, dir.name]))
 
@@ -417,11 +514,14 @@ export function buildNeofetchLines(ctx: {
     ],
     [
       { text: 'Shell    ', tone: 'cyan' },
-      { text: `merak-sh 2.0 (${ctx.themeLabel})`, tone: 'green' },
+      { text: `merak-sh 2.5 (${ctx.themeLabel})`, tone: 'green' },
     ],
     [
       { text: 'Build    ', tone: 'cyan' },
-      { text: `${ctx.meta.commit || 'LOCAL'} · cwd ${ctx.cwd}`, tone: 'muted' },
+      {
+        text: `${(ctx.meta.environment || 'production').toUpperCase()} · ${ctx.meta.commit || 'LOCAL'} · cwd ${ctx.cwd}`,
+        tone: 'muted',
+      },
     ],
   ]
 
@@ -518,6 +618,19 @@ export function buildMetarLines(
   ]
 }
 
+const PUBLIC_FILE_NOTES: Record<(typeof PUBLIC_VIRTUAL_FILES)[number], { tone: TermTone; note: string }> = {
+  'README.md': { tone: 'default', note: 'paddock overview & quickstart' },
+  'flight-log.json': { tone: 'cyan', note: 'public logbook snapshot' },
+  'merak.profile': { tone: 'amber', note: 'pilot & driver personnel card' },
+  'frequency.conf': { tone: 'green', note: 'tower & pit lane radio table' },
+}
+
+const HIDDEN_FILE_NOTES: Record<(typeof HIDDEN_VIRTUAL_FILES)[number], { tone: TermTone; note: string }> = {
+  '.secret': { tone: 'purple', note: 'ferrari pitwall radio memo' },
+  '.pitwall-memo': { tone: 'amber', note: 'engineer telemetry checklist' },
+  '.env': { tone: 'red', note: 'scrutineering environment seal' },
+}
+
 export function buildLsLines(showAll: boolean): TermLine[] {
   const lines: TermLine[] = []
   for (const dir of VIRTUAL_DIRS) {
@@ -532,42 +645,42 @@ export function buildLsLines(showAll: boolean): TermLine[] {
       ),
     )
   }
-  lines.push(
-    makeLine(
-      [
-        { text: '-rw-r--r--  ', tone: 'dim' },
-        { text: 'README.md'.padEnd(17), tone: 'default' },
-        { text: 'paddock overview', tone: 'muted' },
-      ],
-      { kind: 'table', noTranslate: true },
-    ),
-  )
-  lines.push(
-    makeLine(
-      [
-        { text: '-rw-r--r--  ', tone: 'dim' },
-        { text: 'flight-log.json'.padEnd(17), tone: 'cyan' },
-        { text: 'public logbook snapshot', tone: 'muted' },
-      ],
-      { kind: 'table', noTranslate: true },
-    ),
-  )
-  if (showAll) {
+  for (const file of PUBLIC_VIRTUAL_FILES) {
+    const meta = PUBLIC_FILE_NOTES[file]
     lines.push(
       makeLine(
         [
-          { text: '-rw-------  ', tone: 'dim' },
-          { text: '.secret'.padEnd(17), tone: 'purple' },
-          { text: 'ferrari pitwall radio memo', tone: 'dim' },
+          { text: '-rw-r--r--  ', tone: 'dim' },
+          { text: file.padEnd(17), tone: meta.tone },
+          { text: meta.note, tone: 'muted' },
         ],
         { kind: 'table', noTranslate: true },
       ),
     )
   }
+  if (showAll) {
+    for (const file of HIDDEN_VIRTUAL_FILES) {
+      const meta = HIDDEN_FILE_NOTES[file]
+      lines.push(
+        makeLine(
+          [
+            { text: '-rw-------  ', tone: 'dim' },
+            { text: file.padEnd(17), tone: meta.tone },
+            { text: meta.note, tone: 'dim' },
+          ],
+          { kind: 'table', noTranslate: true },
+        ),
+      )
+    }
+  }
   return lines
 }
 
-export function buildCatLines(file: string, meta: TowerSiteMeta): TermLine[] | null {
+export function buildCatLines(
+  file: string,
+  meta: TowerSiteMeta,
+  pitLane: TowerBox[] = [],
+): TermLine[] | null {
   const normalized = file.trim().replace(/^\.\//, '')
   if (!normalized) return null
   if (normalized === 'README.md') {
@@ -580,7 +693,12 @@ export function buildCatLines(file: string, meta: TowerSiteMeta): TermLine[] | n
         { noTranslate: true },
       ),
       makeLine(
-        [{ text: "Tip: use 'cd <dir>' to navigate or 'pit --watch' for live timing.", tone: 'muted' }],
+        [
+          {
+            text: "Tip: use 'cd <dir>', 'tree', 'man <cmd>', or 'login' for engineer clearance.",
+            tone: 'muted',
+          },
+        ],
         { noTranslate: true },
       ),
     ]
@@ -592,6 +710,7 @@ export function buildCatLines(file: string, meta: TowerSiteMeta): TermLine[] | n
         completedFlights: meta.flightCount ?? 0,
         latestFlight: meta.latestFlightNumber ?? null,
         latestRoute: meta.latestRoute ?? null,
+        environment: meta.environment ?? 'production',
         build: meta.commit ?? 'LOCAL',
       },
       null,
@@ -604,6 +723,57 @@ export function buildCatLines(file: string, meta: TowerSiteMeta): TermLine[] | n
       }),
     )
   }
+  if (normalized === 'merak.profile') {
+    return [
+      makeLine([{ text: 'PERSONNEL FILE // MK-05 (#51)', tone: 'amber', bold: true }], {
+        noTranslate: true,
+      }),
+      makeLine(
+        [
+          { text: '  Callsign   ', tone: 'cyan' },
+          { text: 'Merak (米拉克) · Hangzhou / ZSHC (30N 120E)', tone: 'default' },
+        ],
+        { kind: 'table', noTranslate: true },
+      ),
+      makeLine(
+        [
+          { text: '  Interests  ', tone: 'cyan' },
+          { text: 'Furry · Aviation (AvGeek) · Technology · Scuderia Ferrari #51', tone: 'default' },
+        ],
+        { kind: 'table', noTranslate: true },
+      ),
+      makeLine(
+        [
+          { text: '  Channels   ', tone: 'cyan' },
+          { text: 'GitHub @MerakW · X @real_merakw · QQ 1540180211', tone: 'muted' },
+        ],
+        { kind: 'table', noTranslate: true },
+      ),
+    ]
+  }
+  if (normalized === 'frequency.conf') {
+    const lines: TermLine[] = [
+      makeLine([{ text: '# PADDOCK & TOWER RADIO FREQUENCIES', tone: 'cyan', bold: true }], {
+        noTranslate: true,
+      }),
+      makeLine([{ text: 'HGH_TOWER   = 118.200 MHz', tone: 'green' }], { kind: 'table', noTranslate: true }),
+      makeLine([{ text: 'ZSHC_ATIS   = 126.450 MHz', tone: 'blue' }], { kind: 'table', noTranslate: true }),
+      makeLine([{ text: 'MERAK_GUARD = 121.500 MHz', tone: 'amber' }], { kind: 'table', noTranslate: true }),
+    ]
+    for (const box of pitLane.slice(0, 6)) {
+      lines.push(
+        makeLine(
+          [
+            { text: `BOX_${box.tla.padEnd(7)} = `, tone: 'muted' },
+            { text: `${box.frequency} MHz`, tone: 'default' },
+            { text: ` (${box.name})`, tone: 'dim' },
+          ],
+          { kind: 'table', noTranslate: true },
+        ),
+      )
+    }
+    return lines
+  }
   if (normalized === '.secret') {
     return [
       makeLine(
@@ -615,7 +785,376 @@ export function buildCatLines(file: string, meta: TowerSiteMeta): TermLine[] | n
       ),
     ]
   }
+  if (normalized === '.pitwall-memo') {
+    return [
+      makeLine([{ text: 'ENGINEER MEMO // PIT WALL #51', tone: 'amber', bold: true }], {
+        noTranslate: true,
+      }),
+      makeLine(
+        [{ text: '  1. Use `login` (or `sudo stats`) for Passkey / password clearance.', tone: 'default' }],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [
+          {
+            text: '  2. Hidden frequencies active: try `squawk 0051`, `flyby`, `dragon`, `grid-start`, `forza`.',
+            tone: 'muted',
+          },
+        ],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [{ text: '  3. Run `secrets` anytime to inspect unlocked telemetry anomalies.', tone: 'cyan' }],
+        { noTranslate: true },
+      ),
+    ]
+  }
+  if (normalized === '.env') {
+    return [
+      makeLine(
+        [
+          { text: '[SCRUTINEERING] ', tone: 'red', bold: true },
+          { text: 'PAYLOAD_SECRET=[REDACTED_BY_FIA_STEWARDS]', tone: 'amber' },
+        ],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [
+          { text: 'TEAM_MOTTO="Forza Ferrari"', tone: 'cyan' },
+          { text: '  HOME_BASE="ZSHC"', tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    ]
+  }
+  if (normalized === '/etc/passwd') {
+    return [
+      makeLine([{ text: 'merak:x:0:0:Lead Race Engineer #51:/home/merak:/bin/merak-sh', tone: 'amber' }], {
+        kind: 'table',
+        noTranslate: true,
+      }),
+      makeLine([{ text: 'guest:x:51:51:Paddock Observer:/home/guest:/bin/merak-sh', tone: 'cyan' }], {
+        kind: 'table',
+        noTranslate: true,
+      }),
+      makeLine([{ text: 'stewards:x:99:99:FIA Race Control:/var/log/telemetry:/sbin/nologin', tone: 'dim' }], {
+        kind: 'table',
+        noTranslate: true,
+      }),
+    ]
+  }
   return null
+}
+
+export function buildTreeLines(showAll = false): TermLine[] {
+  const lines: TermLine[] = [
+    makeLine([{ text: '~/merakt.cn', tone: 'cyan', bold: true }], { kind: 'table', noTranslate: true }),
+  ]
+  const files: string[] = showAll
+    ? [...PUBLIC_VIRTUAL_FILES, ...HIDDEN_VIRTUAL_FILES]
+    : [...PUBLIC_VIRTUAL_FILES]
+  const totalItems = VIRTUAL_DIRS.length + files.length
+
+  VIRTUAL_DIRS.forEach((dir, idx) => {
+    const isLast = idx === totalItems - 1
+    const branch = isLast ? '`-- ' : '|-- '
+    lines.push(
+      makeLine(
+        [
+          { text: branch, tone: 'dim' },
+          { text: `${dir.name}/`.padEnd(16), tone: 'blue', bold: true },
+          { text: dir.note, tone: 'muted' },
+        ],
+        { kind: 'table', noTranslate: true },
+      ),
+    )
+  })
+
+  files.forEach((file, idx) => {
+    const isLast = VIRTUAL_DIRS.length + idx === totalItems - 1
+    const branch = isLast ? '`-- ' : '|-- '
+    const isHidden = file.startsWith('.')
+    lines.push(
+      makeLine(
+        [
+          { text: branch, tone: 'dim' },
+          { text: file.padEnd(16), tone: isHidden ? 'purple' : 'default' },
+          {
+            text: isHidden
+              ? HIDDEN_FILE_NOTES[file as (typeof HIDDEN_VIRTUAL_FILES)[number]].note
+              : PUBLIC_FILE_NOTES[file as (typeof PUBLIC_VIRTUAL_FILES)[number]].note,
+            tone: isHidden ? 'dim' : 'muted',
+          },
+        ],
+        { kind: 'table', noTranslate: true },
+      ),
+    )
+  })
+
+  return lines
+}
+
+export function buildStatusLines(ctx: {
+  meta: TowerSiteMeta
+  raceView: RaceView
+  cwd: string
+  themeLabel: string
+  isAdmin: boolean
+  locale: string
+}): TermLine[] {
+  const env = (ctx.meta.environment || 'production').toUpperCase()
+  const deployed = ctx.meta.deployedAt
+    ? new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Shanghai',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).format(new Date(ctx.meta.deployedAt)) + ' UTC+8'
+    : 'unrecorded'
+  const raceId = `R${String(ctx.raceView.raceId % 1000).padStart(3, '0')}`
+
+  const rows: [string, string, TermTone][] = [
+    ['Environment', env, env === 'BETA' ? 'blue' : env === 'LOCAL' ? 'amber' : 'green'],
+    ['Build SHA', ctx.meta.commit || 'LOCAL', 'cyan'],
+    ['Deployed At', deployed, 'muted'],
+    [
+      'Clearance',
+      ctx.isAdmin ? `ENGINEER (${ctx.meta.userName || 'merak@paddock'})` : 'OBSERVER (guest@paddock)',
+      ctx.isAdmin ? 'amber' : 'default',
+    ],
+    ['Shell / CWD', `merak-sh 2.5 · ${ctx.cwd}`, 'default'],
+    ['Theme / Lang', `${ctx.themeLabel} · ${ctx.locale}`, 'default'],
+    [
+      'Friends GP',
+      `${raceId} · LAP ${ctx.raceView.lap}/${RACE_LAPS} · TRACK ${ctx.raceView.track.toUpperCase()}`,
+      trackTone(ctx.raceView.track),
+    ],
+  ]
+
+  return [
+    makeLine([{ text: 'TOWER STATUS // SYSTEM TELEMETRY', tone: 'cyan', bold: true }], {
+      noTranslate: true,
+    }),
+    ...rows.map(([key, value, tone]) =>
+      makeLine(
+        [
+          { text: `  ${key.padEnd(13)}`, tone: 'muted' },
+          { text: value, tone, bold: tone === 'amber' || tone === 'green' },
+        ],
+        { kind: 'table', noTranslate: true },
+      ),
+    ),
+  ]
+}
+
+export function buildUptimeLines(
+  sessionStartedAt: number,
+  now: number,
+  meta: TowerSiteMeta,
+  raceView: RaceView,
+): TermLine[] {
+  const sessionSec = Math.max(0, Math.floor((now - sessionStartedAt) / 1000))
+  const min = Math.floor(sessionSec / 60)
+  const sec = sessionSec % 60
+  const cst = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(now))
+
+  let deploySpan = 'build age unrecorded'
+  if (meta.deployedAt) {
+    const parsed = Date.parse(meta.deployedAt)
+    if (Number.isFinite(parsed)) {
+      const hours = Math.max(0, Math.floor((now - parsed) / 3600000))
+      const days = Math.floor(hours / 24)
+      deploySpan = days > 0 ? `up ${days}d ${hours % 24}h` : `up ${hours}h`
+    }
+  }
+
+  return [
+    makeLine(
+      [
+        { text: ` ${cst} CST `, tone: 'cyan', bold: true },
+        { text: `${deploySpan}, `, tone: 'green' },
+        { text: `shell ${min}m ${String(sec).padStart(2, '0')}s, `, tone: 'default' },
+        {
+          text: `GP R${String(raceView.raceId % 1000).padStart(3, '0')} lap ${raceView.lap}/${RACE_LAPS}`,
+          tone: 'amber',
+        },
+      ],
+      { noTranslate: true },
+    ),
+  ]
+}
+
+export function buildHistoryLines(history: string[]): TermLine[] {
+  if (!history.length) {
+    return [
+      makeLine([{ text: '[INFO] Command history is empty.', tone: 'muted' }], {
+        noTranslate: true,
+      }),
+    ]
+  }
+  return history.map((item, idx) =>
+    makeLine(
+      [
+        { text: `${String(idx + 1).padStart(4)}  `, tone: 'dim' },
+        { text: item, tone: 'default' },
+      ],
+      { kind: 'table', noTranslate: true },
+    ),
+  )
+}
+
+export function buildFlightSummaryLines(meta: TowerSiteMeta): TermLine[] {
+  return [
+    makeLine([{ text: 'LOGBOOK SNAPSHOT // ZSHC BASE', tone: 'cyan', bold: true }], {
+      noTranslate: true,
+    }),
+    makeLine(
+      [
+        { text: '  Completed Flights  ', tone: 'muted' },
+        { text: String(meta.flightCount ?? 0), tone: 'green', bold: true },
+      ],
+      { kind: 'table', noTranslate: true },
+    ),
+    makeLine(
+      [
+        { text: '  Latest Sector      ', tone: 'muted' },
+        {
+          text: `${meta.latestFlightNumber || '--'}${meta.latestRoute ? ` (${meta.latestRoute})` : ''}`,
+          tone: 'amber',
+          bold: true,
+        },
+      ],
+      { kind: 'table', noTranslate: true },
+    ),
+    makeLine(
+      [
+        {
+          text: "  Tip: run 'flight.latest' to open the card or 'cd flights' for the full atlas.",
+          tone: 'dim',
+        },
+      ],
+      { noTranslate: true },
+    ),
+  ]
+}
+
+const MAN_PAGES: Record<string, { synopsis: string; description: string; notes: string }> = {
+  login: {
+    synopsis: 'login [--passkey | --password | <email>]',
+    description: 'Authenticate as Engineer inside Tower Control using WebAuthn Passkey or masked password.',
+    notes: 'Press ^C or ESC anytime during login to abort. Passwords are never saved to history.',
+  },
+  logout: {
+    synopsis: 'logout',
+    description: 'End the active administrator session and return to guest@paddock.',
+    notes: 'Alias: sudo logout.',
+  },
+  sudo: {
+    synopsis: 'sudo <admin|maintenance|import|friday|post|security|pit-wall|stats|logout|help>',
+    description: 'Run engineer actions or jump to management consoles. Automatically prompts login for guests.',
+    notes: 'After authenticating as guest, the requested sudo action resumes automatically.',
+  },
+  pit: {
+    synopsis: 'pit [--status | --watch]',
+    description: 'Display Friends GP timing tower or stream live 1-second updates.',
+    notes: 'Press Q or ^C to exit --watch mode.',
+  },
+  box: {
+    synopsis: 'box [TLA]',
+    description: 'Without arguments, triggers the 51 pit-stop timer. With a friend TLA, enters their pit box.',
+    notes: 'Example: box AAA (use Tab for friend TLA completion).',
+  },
+  metar: {
+    synopsis: 'metar',
+    description: 'Fetch live-style ZSHC (Hangzhou Xiaoshan) aviation weather & track surface report.',
+    notes: 'Track condition mirrors the current Friends GP weather feed.',
+  },
+  radar: {
+    synopsis: 'radar',
+    description: 'Run an animated ASCII paddock apron radar sweep over active pit garages.',
+    notes: 'Press ^C or Q to stop early.',
+  },
+  cd: {
+    synopsis: 'cd <dir | ~ | ..>',
+    description: 'Navigate to a site section as if it were a shell directory.',
+    notes: 'Directories: flights, fursuitfriday, blog, visitors, pit-lane, pit-wall, merak.',
+  },
+  cat: {
+    synopsis: 'cat <file>',
+    description: 'Print a virtual file inside ~ (try ls -a to reveal hidden dotfiles).',
+    notes: 'Try: cat README.md, cat merak.profile, cat frequency.conf, cat .pitwall-memo.',
+  },
+  tree: {
+    synopsis: 'tree [-a]',
+    description: 'Print the virtual site hierarchy in tree format.',
+    notes: 'Pass -a to include hidden dotfiles.',
+  },
+  lang: {
+    synopsis: 'lang [zh | en]',
+    description: 'Switch site interface language between Chinese (zh-CN) and English (en).',
+    notes: 'Persists via cookie and refreshes server-rendered localized strings.',
+  },
+  'grid-start': {
+    synopsis: 'grid-start',
+    description: 'Launch an in-terminal F1 5-red-light reaction time challenge.',
+    notes: 'Wait until all 5 lights extinguish, then press SPACE or ENTER immediately.',
+  },
+  squawk: {
+    synopsis: 'squawk <0000-7777>',
+    description: 'Set aviation transponder code on 1090 MHz (special codes: 7700, 7600, 7500, 0051).',
+    notes: 'Part of the paddock Easter egg telemetry set.',
+  },
+}
+
+export function buildManLines(topic?: string): TermLine[] {
+  const key = (topic || '').trim().toLowerCase()
+  const entry = key ? MAN_PAGES[key] : undefined
+  if (!entry) {
+    return [
+      makeLine(
+        [
+          { text: key ? `No manual entry for '${key}'. ` : 'MERAK-SH(1) // MANUAL INDEX  ', tone: key ? 'amber' : 'cyan', bold: true },
+          { text: `Topics: ${Object.keys(MAN_PAGES).join(', ')}`, tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    ]
+  }
+  return [
+    makeLine([{ text: `MERAK-SH(1) // ${key.toUpperCase()}`, tone: 'cyan', bold: true }], {
+      noTranslate: true,
+    }),
+    makeLine(
+      [
+        { text: '  SYNOPSIS     ', tone: 'amber', bold: true },
+        { text: entry.synopsis, tone: 'green' },
+      ],
+      { kind: 'table', noTranslate: true },
+    ),
+    makeLine(
+      [
+        { text: '  DESCRIPTION  ', tone: 'amber', bold: true },
+        { text: entry.description, tone: 'default' },
+      ],
+      { noTranslate: true },
+    ),
+    makeLine(
+      [
+        { text: '  NOTES        ', tone: 'amber', bold: true },
+        { text: entry.notes, tone: 'muted' },
+      ],
+      { noTranslate: true },
+    ),
+  ]
 }
 
 const RADAR_RADIUS = 5
@@ -717,6 +1256,7 @@ export function buildSudoHelpLines(): TermLine[] {
     ['  sudo post         ', 'Open journal posts collection'],
     ['  sudo security     ', 'Manage admin passkeys'],
     ['  sudo pit-wall     ', 'Open Pit Wall telemetry console'],
+    ['  sudo logout       ', 'End current engineer session'],
   ]
   return [
     makeLine([{ text: 'ENGINEER CLEARANCE // SUDO COMMANDS', tone: 'amber', bold: true }], {
@@ -804,6 +1344,10 @@ export function getAutocomplete(
     ['cat ', [...VIRTUAL_FILES]],
     ['theme ', ['dark', 'light']],
     ['cockpit ', ['on', 'off']],
+    ['login ', ['--passkey', '--password']],
+    ['lang ', ['zh', 'en']],
+    ['man ', Object.keys(MAN_PAGES)],
+    ['squawk ', ['7700', '7600', '7500', '0051']],
     ...(isAdmin ? [['sudo ', [...SUDO_SUBCOMMANDS]] as [string, string[]]] : []),
   ]
 

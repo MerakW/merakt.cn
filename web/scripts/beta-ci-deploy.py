@@ -32,6 +32,14 @@ def load_deploy_module():
     return module
 
 
+def load_notify_module():
+    path = Path(__file__).with_name('deploy-notify.py')
+    spec = importlib.util.spec_from_file_location('merak_deploy_notify', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def is_truthy(value):
     return str(value or '').strip().lower() in ('1', 'true', 'yes')
 
@@ -262,7 +270,7 @@ def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config
             )
 
 
-def write_step_summary(summary_path, commit, release_id, archive_digest, mode, site_url=SITE_URL):
+def write_step_summary(summary_path, commit, release_id, archive_digest, mode, site_url=SITE_URL, notify_result=None):
     if not summary_path:
         return
     labels = {
@@ -278,8 +286,10 @@ def write_step_summary(summary_path, commit, release_id, archive_digest, mode, s
         f'- **Commit**: `{commit}`',
         f'- **Release ID**: `{release_id}`',
         f'- **Archive SHA-256**: `{archive_digest}`',
-        '',
     ]
+    if notify_result is not None:
+        lines.append(f"- **Notifications**: Bark `{notify_result.get('bark', 'skipped')}` · Email `{notify_result.get('email', 'skipped')}`")
+    lines.append('')
     with Path(summary_path).open('a', encoding='utf-8') as stream:
         stream.write('\n'.join(lines))
 
@@ -309,20 +319,53 @@ def main():
     release_id = time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + commit[:12] + '-' + secrets.token_hex(2)
     print(f'Beta 自动构建提交：{commit}（release={release_id}）', flush=True)
 
+    notify_result = None
+    started_at = time.monotonic()
+
     with tempfile.TemporaryDirectory(prefix='merak-beta-ci-') as temporary:
         if ssh_config is not None:
-            verify_source(WEB)
-            archive, archive_digest = build_source_archive(
-                WEB, Path(temporary), assets_dir=args.assets,
+            notify_mod = load_notify_module()
+            commit_subject = notify_mod.read_commit_subject(repo, commit)
+            try:
+                verify_source(WEB)
+                archive, archive_digest = build_source_archive(
+                    WEB, Path(temporary), assets_dir=args.assets,
+                )
+                size_kib = archive.stat().st_size / 1024
+                print(f'源码包已生成：{archive.name}（{size_kib:.1f} KiB），准备上传至云端构建并部署。', flush=True)
+                upload_and_activate(
+                    WEB, archive, archive_digest, release_id, ssh_config,
+                    commit=commit, source_mode=True,
+                )
+                mode = 'deployed'
+                print(f'Beta 自动部署完成：{SITE_URL}', flush=True)
+            except Exception as error:
+                notify_mod.notify_deploy(
+                    {
+                        'environment': ENVIRONMENT,
+                        'status': 'failed',
+                        'commit': commit,
+                        'commit_subject': commit_subject,
+                        'release_id': release_id,
+                        'site_url': SITE_URL,
+                        'duration_seconds': time.monotonic() - started_at,
+                        'error': str(error),
+                    },
+                    os.environ,
+                )
+                raise
+            notify_result = notify_mod.notify_deploy(
+                {
+                    'environment': ENVIRONMENT,
+                    'status': 'success',
+                    'commit': commit,
+                    'commit_subject': commit_subject,
+                    'release_id': release_id,
+                    'site_url': SITE_URL,
+                    'duration_seconds': time.monotonic() - started_at,
+                },
+                os.environ,
             )
-            size_kib = archive.stat().st_size / 1024
-            print(f'源码包已生成：{archive.name}（{size_kib:.1f} KiB），准备上传至云端构建并部署。', flush=True)
-            upload_and_activate(
-                WEB, archive, archive_digest, release_id, ssh_config,
-                commit=commit, source_mode=True,
-            )
-            mode = 'deployed'
-            print(f'Beta 自动部署完成：{SITE_URL}', flush=True)
         else:
             archive, archive_digest = build_and_verify(
                 WEB, commit, Path(temporary), assets_dir=args.assets,
@@ -337,6 +380,7 @@ def main():
         release_id=release_id,
         archive_digest=archive_digest,
         mode=mode,
+        notify_result=notify_result,
     )
 
 

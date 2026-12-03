@@ -409,6 +409,50 @@ class BetaCITests(unittest.TestCase):
                             break
                         self.assertNotIn('${{', follow)
 
+        self.assertIn('DEPLOY_BARK_KEY: ${{ secrets.DEPLOY_BARK_KEY }}', text)
+        self.assertIn('DEPLOY_NOTIFY_EMAIL: ${{ secrets.DEPLOY_NOTIFY_EMAIL }}', text)
+
+    def test_main_notifies_only_when_real_beta_deploy_runs(self):
+        events = []
+
+        class FakeNotify:
+            @staticmethod
+            def read_commit_subject(repo, commit):
+                return 'beta subject'
+
+            @staticmethod
+            def notify_deploy(event, env=None):
+                events.append(event)
+                return {'bark': 'sent', 'email': 'sent', 'errors': []}
+
+        with (
+            patch.object(beta_ci, 'load_notify_module', return_value=FakeNotify()),
+            patch.object(beta_ci, 'resolve_commit', return_value='d' * 40),
+            patch.object(beta_ci, 'verify_source'),
+            patch.object(beta_ci, 'build_source_archive', return_value=(Path('/tmp/beta.tar.xz'), 'e' * 64)),
+            patch.object(beta_ci, 'upload_and_activate'),
+            patch.object(beta_ci.Path, 'stat', return_value=type('S', (), {'st_size': 2048})()),
+            patch.dict(os.environ, {**self.valid_env, 'GITHUB_EVENT_NAME': 'push'}, clear=True),
+            patch('sys.argv', ['beta-ci-deploy.py']),
+        ):
+            beta_ci.main()
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['environment'], 'beta')
+        self.assertEqual(events[0]['status'], 'success')
+
+        events.clear()
+        with (
+            patch.object(beta_ci, 'load_notify_module', return_value=FakeNotify()),
+            patch.object(beta_ci, 'resolve_commit', return_value='d' * 40),
+            patch.object(beta_ci, 'build_and_verify', return_value=(Path('/tmp/beta.tar.gz'), 'e' * 64)),
+            patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'push'}, clear=True),
+            patch('sys.argv', ['beta-ci-deploy.py']),
+        ):
+            beta_ci.main()
+
+        self.assertEqual(events, [])
+
 
 if __name__ == '__main__':
     unittest.main()
