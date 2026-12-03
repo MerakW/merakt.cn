@@ -1,35 +1,36 @@
 import { makeLine, type TermLine, type TermSpan, type TermTone } from './tower-shell'
 
 export const EASTER_EGG_IDS = [
-  'secret',
+  'mayday',
+  'fox',
+  'dragon',
   'forza',
   'squawk',
   'flyby',
-  'dragon',
   'lights',
   'matrix',
   'teapot',
   'editor',
-  'sandwich',
 ] as const
 
 export type EasterEggId = (typeof EASTER_EGG_IDS)[number]
 
 const EGG_CLUES: Record<EasterEggId, string> = {
-  secret: 'Hidden dotfile inside ~ (try listing hidden entries)',
+  mayday: '#5525 Back to That Day BBS login screen',
+  fox: 'Merak fursona: blue-and-white marble fox on HGH Apron',
+  dragon: 'Xuanji (Astronix) the dragon cleared on Pit Lane',
   forza: 'Tifosi callsign from Maranello (#51 red team)',
   squawk: '4-digit aviation transponder ident (7700 / 0051)',
   flyby: 'Request a low pass over Hangzhou tower',
-  dragon: 'Boop the nosecone of the resident dragon',
   lights: 'Five red lights on the starting grid (reflex challenge)',
   matrix: 'Digital rain on the avionics bus',
   teapot: 'HTCPCP 418 hospitality protocol in Bay #51',
   editor: 'Try opening a classic Unix text editor here',
-  sandwich: 'A classic xkcd root-privilege request',
 }
 
 export const FLYBY_TOTAL_FRAMES = 18
 export const MATRIX_TOTAL_FRAMES = 16
+export const SL_TOTAL_FRAMES = 22
 
 export function formatEggUnlockLine(
   eggId: EasterEggId,
@@ -38,8 +39,8 @@ export function formatEggUnlockLine(
 ): TermLine {
   return makeLine(
     [
-      { text: `[EGG ${unlockedCount}/${totalCount} UNLOCKED] `, tone: 'purple', bold: true },
-      { text: `Telemetry anomaly logged: ${eggId} `, tone: 'amber' },
+      { text: `[EGG ${unlockedCount}/${totalCount}] `, tone: 'purple', bold: true },
+      { text: `Unlocked: ${eggId} `, tone: 'amber' },
       { text: "(type 'secrets')", tone: 'dim' },
     ],
     { noTranslate: true },
@@ -167,7 +168,7 @@ export function buildSquawkLines(codeRaw?: string): TermLine[] {
       makeLine(
         [
           { text: '[SQUAWK 7500] ', tone: 'purple', bold: true },
-          { text: 'Cozy digital paddock intercepted: suspect turned out to be a dragon wanting snacks.', tone: 'cyan' },
+          { text: 'Cozy digital paddock intercepted: suspect turned out to be a blue-and-white fox wanting snacks.', tone: 'cyan' },
         ],
         { noTranslate: true },
       ),
@@ -196,21 +197,86 @@ export function buildSquawkLines(codeRaw?: string): TermLine[] {
 }
 
 export function buildMaydayLines(): TermLine[] {
-  return [
-    makeLine(
-      [
-        { text: '[HGH TOWER // PRIORITY] ', tone: 'red', bold: true },
-        { text: 'Roger Mayday, all traffic holding. Wind 060/08kt, QNH 1016, cleared any runway.', tone: 'amber' },
-      ],
-      { noTranslate: true },
-    ),
-    makeLine(
-      [
-        { text: '  (Everything in the digital paddock is fine — take a breath and grab some water.)', tone: 'muted' },
-      ],
-      { noTranslate: true },
-    ),
+  const bbsRows: TermSpan[][] = [
+    [
+      { text: '歡迎光臨 ', tone: 'default' },
+      { text: '5525回到那一天', tone: 'red', bold: true },
+      { text: ' (目前共有 ', tone: 'default' },
+      { text: '55255', tone: 'cyan', bold: true },
+      { text: ' 人上線)', tone: 'default' },
+    ],
+    [
+      { text: '請輸入代號(試用請輸入', tone: 'default' },
+      { text: '`guest`', tone: 'cyan' },
+      { text: '，註冊請輸入', tone: 'default' },
+      { text: '`new`', tone: 'cyan' },
+      { text: '): ', tone: 'default' },
+      { text: 'mayday', tone: 'amber', bold: true },
+    ],
+    [{ text: '請輸入密碼:*********', tone: 'default' }],
+    [
+      { text: '    JAY SHIN   JAY SHIN   JAY SHIN   JAY SHIN ', tone: 'default', bold: true },
+      { text: '       25', tone: 'default', bold: true },
+    ],
+    [
+      { text: '    ::::::::::::`.d$N.^``.....:db.^`:::::::: ', tone: 'muted' },
+      { text: '      .:*:.', tone: 'default', bold: true },
+    ],
+    [
+      { text: '    ::::::::::  *#`  ...::: `z$$$$bo. ``     ', tone: 'muted' },
+      { text: '     /\\*/\\', tone: 'default', bold: true },
+    ],
+    [
+      { text: '    ::::::::``..-:.....  `u$$$$$$$$$$$bu `:  ', tone: 'default' },
+      { text: '    歡迎光臨', tone: 'red', bold: true },
+    ],
+    [
+      { text: '    :::::`..:::  `.ud$$$$$$$$$$$$$$$$$   `:  ', tone: 'default' },
+      { text: ' 5525 回到那一天 BBS站', tone: 'cyan', bold: true },
+    ],
+    [
+      { text: '    ::::::  `.ud$$$$$$$$$$$$$$$$&eeuJ>   :   ', tone: 'default' },
+      { text: 'Welcome to #5525 LIVE TOUR', tone: 'amber' },
+    ],
+    [
+      { text: '   .` `:::: xd$$$R`Lued$$$$$$$$$$$$$$$>  .:  ', tone: 'default' },
+      { text: '** *******************', tone: 'cyan' },
+    ],
+    [
+      { text: '    ::::::: S$$$$Fz$$$$$$$$$$$$$$$$$F``   .: ', tone: 'default' },
+      { text: '   Since 1997.3.29', tone: 'green', bold: true },
+    ],
+    [
+      { text: '    ::::::  `$$$$u$$$F` ``$$$$$$$.ut   ::    ', tone: 'default' },
+      { text: '本站開放 5521~5525 等五個part', tone: 'default' },
+    ],
+    [
+      { text: '    ::::::  `$$$$$FsKxL. S$$$$$$$edNeo :::   ', tone: 'default' },
+      { text: '     歡迎多加利用', tone: 'default' },
+    ],
+    [
+      { text: '     `::::: 4$$$$b$euud$$$$$$$$$$$$$$$  :%%% ', tone: 'default' },
+      { text: '      __--__     __', tone: 'cyan' },
+    ],
+    [
+      { text: ' %:%: `:::  $$$$$$$$$$$$$$$$$$$?$$$$$> %%%%% ', tone: 'dim' },
+      { text: '  __--      --__--  --__', tone: 'cyan' },
+    ],
+    [
+      { text: ' %%%%%     .$$$$$$$$$$$$$$$$$$$I$u$$$> %%%%% ', tone: 'dim' },
+      { text: ' |  __--__  |  __--__  |', tone: 'cyan' },
+    ],
+    [
+      { text: ' %%%%%%%:  `d$$$$$$$$$$$$$R???`7$$F  %%%%%   ', tone: 'dim' },
+      { text: '_|_|      |_|_|      |_|', tone: 'cyan' },
+    ],
+    [
+      { text: '  `%%%%%%%  `$$$$$$$$$$$$$$$$$$$F`:  %%%     ', tone: 'dim' },
+      { text: '  --__--__--__--__--__--', tone: 'cyan' },
+    ],
   ]
+
+  return bbsRows.map(spans => makeLine(spans, { kind: 'ascii', noTranslate: true }))
 }
 
 export function buildFlybyFrame(frame: number): TermLine[] {
@@ -254,12 +320,38 @@ export function buildFlybyFrame(frame: number): TermLine[] {
   ]
 }
 
+const FOX_ART: { text: string; tone: TermTone; bold?: boolean }[] = [
+  { text: '     /\\   /\\        MERAK // MARBLE FOX', tone: 'cyan', bold: true },
+  { text: '    /  \\_/  \\       FURSONA : BLUE & WHITE FOX', tone: 'blue', bold: true },
+  { text: '   |  o   o  |      CALLSIGN: #51 / HGH APRON', tone: 'default', bold: true },
+  { text: '    \\  =^=  /       NOTE    : DRAGONS ARE MY TYPE', tone: 'amber', bold: true },
+  { text: '     \\_____/', tone: 'cyan' },
+]
+
+export function buildFoxLines(): TermLine[] {
+  return [
+    ...FOX_ART.map(row =>
+      makeLine([{ text: row.text, tone: row.tone, bold: row.bold }], {
+        kind: 'ascii',
+        noTranslate: true,
+      }),
+    ),
+    makeLine(
+      [
+        { text: '*boops the nosecone of car #51* ', tone: 'cyan', bold: true },
+        { text: 'Blue-and-white marble fox on HGH Apron!', tone: 'muted' },
+      ],
+      { noTranslate: true },
+    ),
+  ]
+}
+
 const DRAGON_ART: { text: string; tone: TermTone; bold?: boolean }[] = [
-  { text: '           /\\____/\\       MERAK // COBALT WING', tone: 'cyan', bold: true },
-  { text: '          /  o  o  \\      CALLSIGN : #51 DRAGON', tone: 'blue', bold: true },
-  { text: '     ____( ==  ^  == )____ BASE     : HGH APRON', tone: 'cyan', bold: true },
-  { text: '    /___/  \\__~~__/  \\___\\ STATUS   : FRIENDLY', tone: 'amber', bold: true },
-  { text: '       /      ||      \\', tone: 'blue' },
+  { text: '       /\\____/\\       ASTRONIX // COBALT DRAGON', tone: 'cyan', bold: true },
+  { text: '      /  o  o  \\      FRIEND  : XUANJI (ASTRONIX)', tone: 'blue', bold: true },
+  { text: ' ____( ==  ^  == )____ BASE   : PIT LANE GARAGE', tone: 'cyan', bold: true },
+  { text: '/___/  \\__~~__/  \\___\\ STATUS : CLEARED FOR APRON', tone: 'amber', bold: true },
+  { text: '   /      ||      \\', tone: 'blue' },
 ]
 
 export function buildDragonLines(): TermLine[] {
@@ -272,8 +364,8 @@ export function buildDragonLines(): TermLine[] {
     ),
     makeLine(
       [
-        { text: '*boops the nosecone of car #51* ', tone: 'purple', bold: true },
-        { text: 'Mind the jet blast on Taxiway A!', tone: 'muted' },
+        { text: '[PIT LANE // XUANJI] ', tone: 'purple', bold: true },
+        { text: "Astronix (dragon) cleared on apron -- Merak's favorite type!", tone: 'muted' },
       ],
       { noTranslate: true },
     ),
@@ -486,27 +578,52 @@ export function buildFortuneLines(seed = Date.now()): TermLine[] {
   ]
 }
 
-export function buildSlLines(): TermLine[] {
+const SL_SMOKE = [
+  '      o  O  ( )               ',
+  '       O  ( )  o              ',
+  '        ( )  o  O             ',
+] as const
+
+export function buildSlFrame(frame: number): TermLine[] {
+  const width = 54
+  const spriteWidth = 30
+  const clamped = Math.max(0, Math.min(SL_TOTAL_FRAMES, frame))
+  const pos = Math.round(width - (clamped / SL_TOTAL_FRAMES) * (width + spriteWidth))
+  const wheels =
+    clamped % 2 === 0
+      ? '  /o O-O-O    O-O    O-O-O    '
+      : '  /o o-o-o    o-o    o-o-o    '
+
+  const spriteRows: { raw: string; tone: TermTone; bold?: boolean }[] = [
+    { raw: SL_SMOKE[clamped % SL_SMOKE.length], tone: 'muted' },
+    { raw: '     ||   ________   _______  ', tone: 'cyan', bold: true },
+    { raw: ' _D__||__|  [] [] |_|       | ', tone: 'cyan', bold: true },
+    { raw: '<|____|____|________________| ', tone: 'amber', bold: true },
+    { raw: wheels, tone: 'default', bold: true },
+  ]
+
+  const sliceAt = (raw: string): string => {
+    if (pos >= 0) {
+      return (' '.repeat(pos) + raw).slice(0, width).padEnd(width, ' ')
+    }
+    return raw.slice(-pos, -pos + width).padEnd(width, ' ')
+  }
+
   return [
-    makeLine([{ text: '      ====        ________                ___________', tone: 'dim' }], {
-      kind: 'ascii',
-      noTranslate: true,
-    }),
-    makeLine([{ text: '  _D _|  |_______/        \\__I_I_____===__|_________|', tone: 'cyan', bold: true }], {
-      kind: 'ascii',
-      noTranslate: true,
-    }),
-    makeLine([{ text: '   |(_)---  |   H\\________/ |   |        =|___ ___|', tone: 'amber' }], {
-      kind: 'ascii',
-      noTranslate: true,
-    }),
-    makeLine([{ text: '   /     |  |   H  |  |     |   |         ||_| |_||', tone: 'muted' }], {
-      kind: 'ascii',
-      noTranslate: true,
-    }),
-    makeLine([{ text: "  (BAGGAGE TUG ON HGH APRON — you meant 'ls', right?)", tone: 'muted' }], {
-      noTranslate: true,
-    }),
+    ...spriteRows.map(row =>
+      makeLine([{ text: sliceAt(row.raw), tone: row.tone, bold: row.bold }], {
+        kind: 'ascii',
+        noTranslate: true,
+      }),
+    ),
+    makeLine([{ text: '='.repeat(width), tone: 'dim' }], { kind: 'ascii', noTranslate: true }),
+    makeLine(
+      [
+        { text: '[SL // STEAM LOCOMOTIVE] ', tone: 'amber', bold: true },
+        { text: "You typed 'sl' instead of 'ls'!", tone: 'muted' },
+      ],
+      { noTranslate: true },
+    ),
   ]
 }
 

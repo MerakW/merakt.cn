@@ -626,7 +626,7 @@ const PUBLIC_FILE_NOTES: Record<(typeof PUBLIC_VIRTUAL_FILES)[number], { tone: T
 }
 
 const HIDDEN_FILE_NOTES: Record<(typeof HIDDEN_VIRTUAL_FILES)[number], { tone: TermTone; note: string }> = {
-  '.secret': { tone: 'purple', note: 'ferrari pitwall radio memo' },
+  '.secret': { tone: 'purple', note: 'classified paddock memo' },
   '.pitwall-memo': { tone: 'amber', note: 'engineer telemetry checklist' },
   '.env': { tone: 'red', note: 'scrutineering environment seal' },
 }
@@ -778,8 +778,15 @@ export function buildCatLines(
     return [
       makeLine(
         [
-          { text: '[TEAM RADIO // MARANELLO] ', tone: 'red', bold: true },
-          { text: '"Copy, we are checking... Plan E, Merak, Plan E."', tone: 'amber' },
+          { text: '[CLASSIFIED // MERAK #051] ', tone: 'purple', bold: true },
+          { text: 'Blue-and-white marble fox on apron. Keep an eye on the night sky & hidden freqs.', tone: 'cyan' },
+        ],
+        { noTranslate: true },
+      ),
+      makeLine(
+        [
+          { text: '  Signals spotted: ', tone: 'muted' },
+          { text: 'mayday · fox · astronix · squawk 0051 · grid-start', tone: 'amber' },
         ],
         { noTranslate: true },
       ),
@@ -797,14 +804,14 @@ export function buildCatLines(
       makeLine(
         [
           {
-            text: '  2. Hidden frequencies active: try `squawk 0051`, `flyby`, `dragon`, `grid-start`, `forza`.',
+            text: '  2. Hidden frequencies active: try `mayday`, `fox`, `astronix`, `squawk 0051`, `flyby`, `grid-start`.',
             tone: 'muted',
           },
         ],
         { noTranslate: true },
       ),
       makeLine(
-        [{ text: '  3. Run `secrets` anytime to inspect unlocked telemetry anomalies.', tone: 'cyan' }],
+        [{ text: '  3. Run `secrets` anytime to inspect unlocked easter eggs.', tone: 'cyan' }],
         { noTranslate: true },
       ),
     ]

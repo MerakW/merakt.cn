@@ -40,12 +40,13 @@ import {
   buildFlybyFrame,
   buildFortuneLines,
   buildForzaLines,
+  buildFoxLines,
   buildLightsOutFrame,
   buildMatrixFrame,
   buildMaydayLines,
   buildSandwichLines,
   buildSecretsStatusLines,
-  buildSlLines,
+  buildSlFrame,
   buildSquawkLines,
   buildXyzzyLines,
   EASTER_EGG_IDS,
@@ -53,6 +54,7 @@ import {
   formatEggUnlockLine,
   gradeReactionTime,
   MATRIX_TOTAL_FRAMES,
+  SL_TOTAL_FRAMES,
 } from '../src/lib/tower-eggs'
 
 const samplePitLane: TowerBox[] = [
@@ -315,15 +317,24 @@ test('expanded virtual files, tree, status, uptime, history, man, flights and au
 })
 
 test('easter eggs produce valid ASCII art, safe outputs and track discoveries', () => {
+  const secretText = (buildCatLines('.secret', {}) || []).map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(secretText.includes('MERAK #051'))
+  assert.ok(!secretText.includes('MARANELLO'))
+
   assert.ok(buildForzaLines(0).some(l => l.spans.some(s => s.text.includes('SCUDERIA #51'))))
   assert.ok(buildSquawkLines('7700')[0].spans.some(s => s.text.includes('MAYDAY')))
   assert.ok(buildSquawkLines('7600')[0].spans.some(s => s.text.includes('NORDO')))
-  assert.ok(buildSquawkLines('7500')[0].spans.some(s => s.text.includes('dragon')))
+  assert.ok(buildSquawkLines('7500')[0].spans.some(s => s.text.includes('fox')))
   assert.ok(buildSquawkLines('0051')[0].spans.some(s => s.text.includes('CAR #51')))
   assert.ok(buildSquawkLines('1200')[0].spans.some(s => s.text.includes('1090 MHz')))
   assert.ok(buildSquawkLines('9999')[0].spans.some(s => s.tone === 'red'))
   assert.ok(buildSquawkLines('')[0].spans.some(s => s.text.includes('Usage:')))
-  assert.ok(buildMaydayLines()[0].spans.some(s => s.text.includes('PRIORITY')))
+
+  const maydayText = buildMaydayLines().map(l => l.spans.map(s => s.text).join('')).join('\n')
+  assert.ok(maydayText.includes('5525回到那一天'))
+  assert.ok(maydayText.includes('55255'))
+  assert.ok(maydayText.includes('JAY SHIN'))
+  assert.ok(maydayText.includes('1997.3.29'))
 
   for (let frame = 0; frame <= FLYBY_TOTAL_FRAMES; frame += 1) {
     const lines = buildFlybyFrame(frame)
@@ -334,10 +345,29 @@ test('easter eggs produce valid ASCII art, safe outputs and track discoveries', 
     }
   }
 
-  for (const row of buildDragonLines().slice(0, 5)) {
+  const foxLines = buildFoxLines()
+  for (const row of foxLines.slice(0, 5)) {
+    const text = row.spans.map(s => s.text).join('')
+    assert.match(text, /^[\x20-\x7E]+$/)
+    assert.ok(text.length <= 56, `fox art too wide (${text.length})`)
+  }
+  assert.ok(foxLines.map(l => l.spans.map(s => s.text).join('')).join('\n').includes('MARBLE FOX'))
+
+  const dragonLines = buildDragonLines()
+  for (const row of dragonLines.slice(0, 5)) {
     const text = row.spans.map(s => s.text).join('')
     assert.match(text, /^[\x20-\x7E]+$/)
     assert.ok(text.length <= 56, `dragon art too wide (${text.length})`)
+  }
+  assert.ok(dragonLines.map(l => l.spans.map(s => s.text).join('')).join('\n').includes('ASTRONIX'))
+
+  for (let frame = 0; frame <= SL_TOTAL_FRAMES; frame += 1) {
+    const lines = buildSlFrame(frame)
+    for (const line of lines.slice(0, 6)) {
+      const text = line.spans.map(s => s.text).join('')
+      assert.match(text, /^[\x20-\x7E]+$/)
+      assert.ok(text.length <= 56, `sl frame ${frame} too wide (${text.length})`)
+    }
   }
 
   const matrix = buildMatrixFrame(MATRIX_TOTAL_FRAMES - 1)
@@ -355,12 +385,11 @@ test('easter eggs produce valid ASCII art, safe outputs and track discoveries', 
   assert.ok(buildSandwichLines(false)[0].spans.some(s => s.text.includes('Make it yourself')))
   assert.ok(buildSandwichLines(true)[0].spans.some(s => s.text.includes('focaccia')))
   assert.ok(buildFortuneLines(1).length === 1)
-  assert.ok(buildSlLines().length === 5)
   assert.ok(buildAnswer42Lines()[0].spans[0].text.startsWith('42'))
   assert.ok(buildXyzzyLines()[0].spans[0].text.includes('Nothing happens'))
 
-  const discovered = new Set<string>(['forza', 'dragon'])
-  const unlock = formatEggUnlockLine('forza', discovered.size)
+  const discovered = new Set<string>(['fox', 'dragon'])
+  const unlock = formatEggUnlockLine('fox', discovered.size)
   assert.ok(unlock.spans.some(s => s.text.includes(`2/${EASTER_EGG_IDS.length}`)))
   const status = buildSecretsStatusLines(discovered)
   assert.equal(status.length, 1 + EASTER_EGG_IDS.length)

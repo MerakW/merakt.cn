@@ -70,7 +70,8 @@ html[data-cockpit=flight] .tower-launch kbd{
   background:var(--term-bg);
   color:var(--term-ink);
   width:min(840px,calc(100vw - 24px));
-  max-height:min(84dvh,760px);
+  height:min(74dvh,620px);
+  max-height:min(86dvh,760px);
   overflow:hidden;
   box-shadow:0 18px 48px rgba(0,0,0,.46);
   backdrop-filter:none;
@@ -117,11 +118,21 @@ html[data-cockpit=flight] .tower-launch kbd{
   position:relative;
   display:flex;
   flex-direction:column;
+  height:100%;
   min-height:0;
-  max-height:min(84dvh,760px);
+  max-height:none;
   padding:0;
   font:13px/1.6 var(--mono);
   color:var(--term-ink);
+}
+
+.tower-body{
+  position:relative;
+  flex:1 1 auto;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
 }
 
 /* Hardware Chrome Titlebar */
@@ -251,8 +262,8 @@ html[data-cockpit=flight] .tower-launch kbd{
   position:relative;
   z-index:1;
   flex:1 1 auto;
-  min-height:240px;
-  max-height:min(52dvh,460px);
+  min-height:0;
+  max-height:none;
   overflow:auto;
   padding:16px 18px 18px;
   cursor:text;
@@ -486,19 +497,21 @@ html[data-cockpit=flight] .tower-launch kbd{
   color:var(--term-dim);
 }
 
-/* Quick Chips Bar */
-.tower-quickbar{
+/* Fixed-Height Bottom Action / Suggestion Dock */
+.tower-panel .tower-dock-bar{
   position:relative;
-  z-index:1;
+  z-index:2;
+  height:44px;
+  flex:none;
   display:flex;
   align-items:center;
   gap:6px;
-  padding:8px 16px;
+  padding:0 16px;
   border-top:1px solid var(--term-border);
   background:var(--term-bg);
   overflow-x:auto;
+  overflow-y:hidden;
   scrollbar-width:none;
-  flex:none;
 }
 .tower-chip{
   flex:none;
@@ -509,6 +522,7 @@ html[data-cockpit=flight] .tower-launch kbd{
   padding:4px 9px;
   font:11px/1.3 var(--mono);
   cursor:pointer;
+  white-space:nowrap;
   transition:border-color .15s,color .15s,background .15s;
 }
 .tower-chip:hover{
@@ -521,25 +535,143 @@ html[data-cockpit=flight] .tower-launch kbd{
   color:var(--term-blue);
   border-color:var(--term-border-hi);
 }
+.tower-dock-note{
+  font:11px/1.3 var(--mono);
+  color:var(--term-muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.tower-dock-action{
+  margin-left:auto;
+  flex:none;
+  border:1px solid var(--term-border-hi);
+  border-radius:3px;
+  background:var(--term-surface);
+  color:var(--term-ink);
+  padding:4px 9px;
+  font:10px/1.3 var(--mono);
+  cursor:pointer;
+  white-space:nowrap;
+}
+.tower-dock-action:hover{
+  border-color:var(--term-red);
+  color:var(--term-red);
+}
+
+/* Horizontal Inline Suggestion Strip (Fixed 44px Slot) */
+.tower-panel .tower-suggest-list[role=listbox]{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  gap:6px;
+  width:100%;
+  height:100%;
+  max-height:none;
+  margin:0;
+  padding:0;
+  border-top:0;
+  background:transparent;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+  flex:1 1 auto;
+}
+.tower-panel .tower-suggest-chip[role=option]{
+  flex:none;
+  display:inline-flex;
+  flex-direction:row;
+  align-items:center;
+  gap:7px;
+  padding:4px 10px;
+  border:1px solid var(--term-border);
+  border-radius:3px;
+  background:var(--term-surface);
+  color:var(--term-ink);
+  cursor:pointer;
+  white-space:nowrap;
+  transition:border-color .12s,background .12s;
+}
+.tower-panel .tower-suggest-chip[role=option] code{
+  min-width:0;
+  color:var(--term-cyan);
+  font:700 11px/1.3 var(--mono);
+  white-space:nowrap;
+}
+.tower-panel .tower-suggest-chip[role=option] b{
+  display:inline;
+  font:500 11px/1.3 var(--mono);
+  color:var(--term-muted);
+  white-space:nowrap;
+}
+.tower-panel .tower-suggest-chip[role=option][aria-selected=true],
+.tower-panel .tower-suggest-chip[role=option]:hover{
+  background:var(--term-surface-hi);
+  border-color:var(--term-cyan);
+}
+.tower-panel .tower-suggest-chip[role=option][aria-selected=true] b{
+  color:var(--term-ink);
+}
+
+/* Explicit ALL Commands Overlay Drawer Inside .tower-body */
+.tower-all-drawer{
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  max-height:min(64%,280px);
+  z-index:4;
+  display:flex;
+  flex-direction:column;
+  border-top:1px solid var(--term-border-hi);
+  background:var(--term-bg);
+  box-shadow:0 -12px 28px rgba(0,0,0,.42);
+}
+.tower-all-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:6px 14px;
+  border-bottom:1px solid var(--term-border);
+  background:var(--term-surface);
+  font:10px/1.3 var(--mono);
+  color:var(--term-muted);
+  flex:none;
+}
+.tower-all-header button{
+  border:1px solid var(--term-border);
+  border-radius:3px;
+  background:var(--term-bg);
+  color:var(--term-muted);
+  padding:2px 7px;
+  font:9px/1.2 var(--mono);
+  cursor:pointer;
+}
+.tower-all-header button:hover{
+  border-color:var(--term-border-hi);
+  color:var(--term-ink);
+}
 
 /* Compact Completion Drawer */
-.tower-panel [role=listbox]{
+.tower-panel .tower-all-list[role=listbox]{
   position:relative;
   z-index:1;
   display:grid;
   gap:2px;
-  max-height:216px;
+  flex:1 1 auto;
+  min-height:0;
+  max-height:none;
   overflow:auto;
   margin:0;
   padding:6px 10px;
-  border-top:1px solid var(--term-border);
+  border-top:0;
   background:var(--term-bg);
   scrollbar-width:thin;
   scrollbar-color:var(--term-border-hi) transparent;
   scroll-padding:4px;
-  flex:none;
 }
-.tower-panel [role=option]{
+.tower-panel .tower-all-list [role=option]{
   display:grid;
   grid-template-columns:138px auto 1fr;
   align-items:center;
@@ -552,17 +684,18 @@ html[data-cockpit=flight] .tower-launch kbd{
   color:var(--term-ink);
   cursor:pointer;
 }
-.tower-panel [role=option] code{
+.tower-panel .tower-all-list [role=option] code{
+  min-width:0;
   color:var(--term-cyan);
   font:700 11px/1.3 var(--mono);
   white-space:nowrap;
 }
-.tower-panel [role=option] b{
+.tower-panel .tower-all-list [role=option] b{
   font:500 11px/1.3 var(--mono);
   color:var(--term-ink);
   white-space:nowrap;
 }
-.tower-panel [role=option] span{
+.tower-panel .tower-all-list [role=option] span{
   font:11px/1.3 var(--mono);
   color:var(--term-muted);
   justify-self:end;
@@ -572,7 +705,7 @@ html[data-cockpit=flight] .tower-launch kbd{
   white-space:nowrap;
   max-width:100%;
 }
-.tower-panel [role=option][aria-selected=true]{
+.tower-panel .tower-all-list [role=option][aria-selected=true]{
   background:var(--term-surface-hi);
   border-color:var(--term-border-hi);
 }
@@ -618,7 +751,8 @@ html[data-cockpit=flight] .tower-launch kbd{
 }
 .tower-mode-pill[data-mode=radar],
 .tower-mode-pill[data-mode=flyby],
-.tower-mode-pill[data-mode=matrix]{
+.tower-mode-pill[data-mode=matrix],
+.tower-mode-pill[data-mode=sl]{
   color:var(--term-cyan);
   border-color:var(--term-cyan);
 }
@@ -842,16 +976,17 @@ html[data-cockpit=flight] .tower-launch kbd{
 }
 
 @media(max-width:650px){
-  .tower-dialog{width:calc(100vw - 14px);max-height:88dvh;border-radius:6px}
+  .tower-dialog{width:calc(100vw - 14px);height:min(82dvh,600px);max-height:88dvh;border-radius:6px}
   .tower-dialog[data-maximized=true]{width:calc(100vw - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}
   .tower-panel{padding:0}
   .tower-panel .tower-chrome{grid-template-columns:auto 1fr auto;padding:10px 12px}
   .tower-title small,.tower-clock{display:none}
-  .tower-screen{padding:12px 12px 14px;min-height:200px}
+  .tower-screen{padding:12px 12px 14px;min-height:0}
+  .tower-panel .tower-dock-bar{padding:0 12px}
   .tower-log-line.is-ascii{font-size:clamp(7.5px,2.15vw,11px);line-height:1.22}
   .tower-log-line.is-table{font-size:11px}
-  .tower-panel [role=option]{grid-template-columns:1fr;gap:3px;padding:8px 10px}
-  .tower-panel [role=option] span{justify-self:start;text-align:left}
+  .tower-panel .tower-all-list [role=option]{grid-template-columns:1fr;gap:3px;padding:8px 10px}
+  .tower-panel .tower-all-list [role=option] span{justify-self:start;text-align:left}
   .tower-panel .tower-statusbar{flex-direction:column;align-items:flex-start;gap:6px;padding:8px 12px}
   .tower-status-hint{text-align:left}
   .tower-dock-status{display:none}

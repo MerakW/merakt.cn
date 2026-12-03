@@ -16,17 +16,20 @@ import {
   buildFlybyFrame,
   buildFortuneLines,
   buildForzaLines,
+  buildFoxLines,
   buildLightsOutFrame,
   buildMatrixFrame,
   buildMaydayLines,
   buildSandwichLines,
   buildSecretsStatusLines,
-  buildSlLines,
+  buildSlFrame,
   buildSquawkLines,
   buildXyzzyLines,
+  EASTER_EGG_IDS,
   FLYBY_TOTAL_FRAMES,
   formatEggUnlockLine,
   MATRIX_TOTAL_FRAMES,
+  SL_TOTAL_FRAMES,
   type EasterEggId,
 } from '@/lib/tower-eggs'
 import {
@@ -124,7 +127,7 @@ export default function TowerControl({
 
   const [lines, setLines] = useState<TermLine[]>([])
   const [liveLines, setLiveLines] = useState<TermLine[] | null>(null)
-  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar' | 'flyby' | 'matrix' | 'lights'>('shell')
+  const [liveMode, setLiveMode] = useState<'shell' | 'watch' | 'radar' | 'flyby' | 'matrix' | 'lights' | 'sl'>('shell')
   const [spinner, setSpinner] = useState<{ frame: number; label: string } | null>(null)
   const [pit, setPit] = useState<{ elapsed: number; duration: number; closing?: boolean } | null>(null)
   const [open, setOpen] = useState(false)
@@ -148,6 +151,7 @@ export default function TowerControl({
   const transcript = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const listboxRef = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const booted = useRef(false)
   const prevIsAdmin = useRef(isAdmin)
@@ -514,12 +518,12 @@ export default function TowerControl({
 
   const startLiveAnimation = useCallback(
     (
-      mode: 'flyby' | 'matrix',
+      mode: 'flyby' | 'matrix' | 'sl',
       totalFrames: number,
       intervalMs: number,
       renderFrame: (frame: number) => TermLine[],
       doneText: string,
-      eggId: EasterEggId,
+      eggId?: EasterEggId,
     ) => {
       clearAsyncShell()
       setLiveMode(mode)
@@ -530,7 +534,7 @@ export default function TowerControl({
           setLiveLines(null)
           setLiveMode('shell')
           appendLines(renderFrame(Math.floor(totalFrames / 2)))
-          markEgg(eggId)
+          if (eggId) markEgg(eggId)
           streamTimers.current.delete(done)
         }, 450)
         streamTimers.current.add(done)
@@ -549,7 +553,7 @@ export default function TowerControl({
             ...renderFrame(totalFrames),
             makeLine([{ text: doneText, tone: 'green' }], { noTranslate: true }),
           ])
-          markEgg(eggId)
+          if (eggId) markEgg(eggId)
           return
         }
         setLiveLines(renderFrame(frame))
@@ -979,7 +983,11 @@ export default function TowerControl({
         : getAutocomplete(query, commandIds, pitLane, sessionAdmin),
     [authFlow, query, commandIds, pitLane, sessionAdmin],
   )
-  const showDrawer = !authFlow && (Boolean(query.trim()) || showAllCommands)
+  const showAllOverlay = !authFlow && showAllCommands
+  const showInlineSuggestions =
+    !authFlow && !showAllCommands && liveMode === 'shell' && Boolean(query.trim())
+  const hasActiveSuggestions =
+    !authFlow && (showAllOverlay || (showInlineSuggestions && filteredCommands.length > 0))
 
   function echoCommand(rawInput: string) {
     appendLines([
@@ -1747,9 +1755,6 @@ export default function TowerControl({
       }
       setExitCode(0)
       appendLines(content)
-      if (file.trim().replace(/^\.\//, '') === '.secret') {
-        markEgg('secret')
-      }
       return
     }
 
@@ -1875,7 +1880,7 @@ export default function TowerControl({
     if (cmd === 'mayday') {
       setExitCode(0)
       appendLines(buildMaydayLines())
-      markEgg('squawk')
+      markEgg('mayday')
       return
     }
 
@@ -1892,7 +1897,14 @@ export default function TowerControl({
       return
     }
 
-    if (cmd === 'dragon' || cmd === 'rawr' || cmd === 'boop' || cmd === 'merak') {
+    if (cmd === 'fox' || cmd === 'merak' || cmd === 'boop') {
+      setExitCode(0)
+      appendLines(buildFoxLines())
+      markEgg('fox')
+      return
+    }
+
+    if (cmd === 'dragon' || cmd === 'astronix' || cmd === 'xuanji' || cmd === 'rawr') {
       setExitCode(0)
       appendLines(buildDragonLines())
       markEgg('dragon')
@@ -1940,7 +1952,13 @@ export default function TowerControl({
 
     if (cmd === 'sl') {
       setExitCode(0)
-      appendLines(buildSlLines())
+      startLiveAnimation(
+        'sl',
+        SL_TOTAL_FRAMES,
+        85,
+        buildSlFrame,
+        "[SL] Choo choo! Next time try 'ls'.",
+      )
       return
     }
 
@@ -1965,7 +1983,6 @@ export default function TowerControl({
     if (cmd === 'make' && rest.toLowerCase().includes('sandwich')) {
       setExitCode(1)
       appendLines(buildSandwichLines(false))
-      markEgg('sandwich')
       return
     }
 
@@ -1993,7 +2010,6 @@ export default function TowerControl({
       if (rest.toLowerCase().includes('make me a sandwich')) {
         setExitCode(0)
         appendLines(buildSandwichLines(true))
-        markEgg('sandwich')
         return
       }
       if (!sessionAdmin) {
@@ -2055,13 +2071,26 @@ export default function TowerControl({
   }, [lines, liveLines, spinner])
 
   useEffect(() => {
-    if (open && showDrawer) {
-      document.getElementById(`tower-option-${picked}`)?.scrollIntoView({
-        block: 'nearest',
-        behavior: 'instant',
-      })
+    if (!open || !hasActiveSuggestions) return
+    const container = listboxRef.current
+    const item = document.getElementById(`tower-option-${picked}`)
+    if (!container || !item) return
+    if (showAllOverlay) {
+      const top = item.offsetTop
+      const bottom = top + item.offsetHeight
+      if (top < container.scrollTop) container.scrollTop = top
+      else if (bottom > container.scrollTop + container.clientHeight) {
+        container.scrollTop = bottom - container.clientHeight
+      }
+    } else {
+      const left = item.offsetLeft
+      const right = left + item.offsetWidth
+      if (left < container.scrollLeft) container.scrollLeft = left
+      else if (right > container.scrollLeft + container.clientWidth) {
+        container.scrollLeft = right - container.clientWidth
+      }
     }
-  }, [picked, query, open, showDrawer])
+  }, [picked, query, open, hasActiveSuggestions, showAllOverlay])
 
   useEffect(() => {
     if (!open) return
@@ -2345,7 +2374,7 @@ export default function TowerControl({
     }
 
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      if (showDrawer && filteredCommands.length > 0) {
+      if (hasActiveSuggestions && filteredCommands.length > 0) {
         e.preventDefault()
         setPicked(
           n =>
@@ -2571,6 +2600,10 @@ export default function TowerControl({
               }
               return
             }
+            if (showAllOverlay) {
+              setShowAllCommands(false)
+              return
+            }
             close()
           }}
           onClose={() => {
@@ -2674,233 +2707,379 @@ export default function TowerControl({
               </div>
             </header>
 
-            <div
-              ref={transcript}
-              className="tower-screen"
-              role="log"
-              aria-label={t('terminal.output')}
-              onClick={() => {
-                if (!window.getSelection()?.toString()) input.current?.focus()
-              }}
-            >
-              <div className="tower-history">
-                {lines.map((line, index) => renderTermLine(line, index))}
+            <div className="tower-body">
+              <div
+                ref={transcript}
+                className="tower-screen"
+                role="log"
+                aria-label={t('terminal.output')}
+                onClick={() => {
+                  if (!window.getSelection()?.toString()) input.current?.focus()
+                }}
+              >
+                <div className="tower-history">
+                  {lines.map((line, index) => renderTermLine(line, index))}
 
-                {spinner && (
-                  <div className="tower-log-line tower-spinner" data-i18n="off">
-                    <span data-tone="cyan" data-bold="true">
-                      {BRAILLE_FRAMES[spinner.frame]}{' '}
-                    </span>
-                    <span data-tone="muted">{spinner.label}</span>
-                  </div>
-                )}
-
-                {liveLines && (
-                  <div className="tower-live-frame" data-i18n="off">
-                    <div className="tower-live-bar">
+                  {spinner && (
+                    <div className="tower-log-line tower-spinner" data-i18n="off">
                       <span data-tone="cyan" data-bold="true">
-                        ●{' '}
-                        {liveMode === 'watch'
-                          ? 'LIVE TIMING FEED'
-                          : liveMode === 'flyby'
-                            ? 'HGH TOWER // FLYBY'
-                            : liveMode === 'matrix'
-                              ? 'AVIONICS BUS STREAM'
-                              : liveMode === 'lights'
-                                ? 'FIVE-LIGHT START CHALLENGE'
-                                : 'PADDOCK RADAR SWEEP'}
+                        {BRAILLE_FRAMES[spinner.frame]}{' '}
                       </span>
+                      <span data-tone="muted">{spinner.label}</span>
+                    </div>
+                  )}
+
+                  {liveLines && (
+                    <div className="tower-live-frame" data-i18n="off">
+                      <div className="tower-live-bar">
+                        <span data-tone="cyan" data-bold="true">
+                          ●{' '}
+                          {liveMode === 'watch'
+                            ? 'LIVE TIMING FEED'
+                            : liveMode === 'flyby'
+                              ? 'HGH TOWER // FLYBY'
+                              : liveMode === 'matrix'
+                                ? 'AVIONICS BUS STREAM'
+                                : liveMode === 'sl'
+                                  ? 'STEAM LOCOMOTIVE // SL'
+                                  : liveMode === 'lights'
+                                    ? 'FIVE-LIGHT START CHALLENGE'
+                                    : 'PADDOCK RADAR SWEEP'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation()
+                            clearAsyncShell()
+                            input.current?.focus()
+                          }}
+                        >
+                          STOP (^C)
+                        </button>
+                      </div>
+                      {liveLines.map((line, index) => renderTermLine(line, index))}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className="tower-prompt-row"
+                  data-shake={shaking ? 'true' : undefined}
+                  data-auth={authFlow ? 'true' : undefined}
+                >
+                  <label className="tower-prompt" htmlFor="tower-command" data-i18n="off">
+                    {authFlow ? (
+                      <>
+                        <span data-tone="amber" data-bold="true">
+                          auth@{SHELL_HOST}
+                        </span>
+                        <span data-tone="cyan">
+                          {authFlow.step === 'method'
+                            ? 'method[1/2]'
+                            : authFlow.step === 'email'
+                              ? 'email'
+                              : authFlow.step === 'password'
+                                ? `pw(${authFlow.email})`
+                                : 'verifying'}
+                        </span>
+                        <span className="tower-prompt-arrow" data-tone="amber" data-bold="true">
+                          :
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span data-tone={sessionAdmin ? 'amber' : 'cyan'} data-bold="true">
+                          {identity.label}
+                        </span>
+                        <span data-tone="blue">{cwd}</span>
+                        {sessionAdmin && (
+                          <span className="tower-prompt-pill" data-tone="amber">
+                            ENGINEER
+                          </span>
+                        )}
+                        {currentRaceStatus && (
+                          <span className="tower-prompt-pill" data-tone={currentRaceStatus.tone}>
+                            {currentRaceStatus.text}
+                          </span>
+                        )}
+                        <span
+                          className="tower-prompt-arrow"
+                          data-tone={exitCode === 0 ? 'green' : 'red'}
+                          data-bold="true"
+                        >
+                          {identity.glyph}
+                        </span>
+                      </>
+                    )}
+                  </label>
+
+                  <div
+                    className="tower-input-wrap"
+                    data-empty={!query ? 'true' : undefined}
+                    data-native-caret={!showBlockCursor ? 'true' : undefined}
+                  >
+                    <div className="tower-input-mirror" aria-hidden="true" data-i18n="off">
+                      <span className="tower-typed">
+                        {authFlow?.step === 'password' ? maskSecretInput(query) : query}
+                      </span>
+                      {showBlockCursor && (
+                        <span className={`tower-block-cursor${inputFocused ? ' is-focused' : ''}`} />
+                      )}
+                      {autocomplete.ghost && <span className="tower-ghost">{autocomplete.ghost}</span>}
+                    </div>
+                    <input
+                      id="tower-command"
+                      type={authFlow?.step === 'password' ? 'password' : 'text'}
+                      disabled={authFlow?.step === 'verifying'}
+                      spellCheck={false}
+                      autoComplete={
+                        authFlow?.step === 'email'
+                          ? 'username'
+                          : authFlow?.step === 'password'
+                            ? 'current-password'
+                            : 'off'
+                      }
+                      autoCapitalize="off"
+                      ref={input}
+                      role="combobox"
+                      aria-label="@i18n:ui.searchTowerCommands@"
+                      aria-controls="tower-results"
+                      aria-expanded={hasActiveSuggestions}
+                      aria-activedescendant={
+                        hasActiveSuggestions && filteredCommands[picked]
+                          ? `tower-option-${picked}`
+                          : undefined
+                      }
+                      value={query}
+                      placeholder={
+                        authFlow?.step === 'method'
+                          ? t('terminal.authPlaceholderMethod')
+                          : authFlow?.step === 'email'
+                            ? t('terminal.authPlaceholderEmail')
+                            : authFlow?.step === 'password'
+                              ? t('terminal.authPlaceholderPassword')
+                              : liveMode !== 'shell'
+                                ? t('terminal.watchActive')
+                                : t('terminal.placeholder')
+                      }
+                      onFocus={e => {
+                        setInputFocused(true)
+                        updateCaretPosition(e.currentTarget)
+                      }}
+                      onBlur={() => setInputFocused(false)}
+                      onClick={e => updateCaretPosition(e.currentTarget)}
+                      onKeyUp={e => updateCaretPosition(e.currentTarget)}
+                      onSelect={e => updateCaretPosition(e.currentTarget)}
+                      onCompositionStart={() => setComposing(true)}
+                      onCompositionEnd={e => {
+                        setComposing(false)
+                        updateCaretPosition(e.currentTarget)
+                      }}
+                      onChange={e => {
+                        const next = e.target.value
+                        setQuery(next)
+                        if (next.trim() && showAllCommands) setShowAllCommands(false)
+                        setPicked(0)
+                        setHistoryIndex(-1)
+                        updateCaretPosition(e.currentTarget)
+                      }}
+                      onKeyDown={handleInputKeyDown}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {showAllOverlay && (
+                <div className="tower-all-drawer" data-i18n="off">
+                  <div className="tower-all-header">
+                    <span>COMMANDS ({filteredCommands.length}) · ↑↓ / CLICK TO RUN</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAllCommands(false)
+                        input.current?.focus()
+                      }}
+                    >
+                      HIDE (ESC)
+                    </button>
+                  </div>
+                  <div
+                    id="tower-results"
+                    ref={listboxRef}
+                    className="tower-all-list"
+                    role="listbox"
+                    aria-label="@i18n:ui.availableCommands@"
+                  >
+                    {filteredCommands.map((command, i) => (
                       <button
                         type="button"
-                        onClick={e => {
-                          e.stopPropagation()
-                          clearAsyncShell()
+                        role="option"
+                        aria-selected={picked === i}
+                        id={`tower-option-${i}`}
+                        key={command.id}
+                        onPointerMove={() => setPicked(i)}
+                        onClick={() => executeCommandItem(command)}
+                      >
+                        <code>{command.id}</code>
+                        <b>{command.label}</b>
+                        <span>{command.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="tower-dock-bar" data-i18n="off">
+              {authFlow ? (
+                <>
+                  {authFlow.step === 'method' && passkeySupported && (
+                    <>
+                      <button
+                        type="button"
+                        className="tower-chip"
+                        onClick={() => {
+                          handleAuthInput('1')
                           input.current?.focus()
                         }}
                       >
-                        STOP (^C)
+                        [1] Passkey
                       </button>
-                    </div>
-                    {liveLines.map((line, index) => renderTermLine(line, index))}
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="tower-prompt-row"
-                data-shake={shaking ? 'true' : undefined}
-                data-auth={authFlow ? 'true' : undefined}
-              >
-                <label className="tower-prompt" htmlFor="tower-command" data-i18n="off">
-                  {authFlow ? (
-                    <>
-                      <span data-tone="amber" data-bold="true">
-                        auth@{SHELL_HOST}
-                      </span>
-                      <span data-tone="cyan">
-                        {authFlow.step === 'method'
-                          ? 'method[1/2]'
-                          : authFlow.step === 'email'
-                            ? 'email'
-                            : authFlow.step === 'password'
-                              ? `pw(${authFlow.email})`
-                              : 'verifying'}
-                      </span>
-                      <span className="tower-prompt-arrow" data-tone="amber" data-bold="true">
-                        :
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span data-tone={sessionAdmin ? 'amber' : 'cyan'} data-bold="true">
-                        {identity.label}
-                      </span>
-                      <span data-tone="blue">{cwd}</span>
-                      {sessionAdmin && (
-                        <span className="tower-prompt-pill" data-tone="amber">
-                          ENGINEER
-                        </span>
-                      )}
-                      {currentRaceStatus && (
-                        <span className="tower-prompt-pill" data-tone={currentRaceStatus.tone}>
-                          {currentRaceStatus.text}
-                        </span>
-                      )}
-                      <span
-                        className="tower-prompt-arrow"
-                        data-tone={exitCode === 0 ? 'green' : 'red'}
-                        data-bold="true"
+                      <button
+                        type="button"
+                        className="tower-chip"
+                        onClick={() => {
+                          handleAuthInput('2')
+                          input.current?.focus()
+                        }}
                       >
-                        {identity.glyph}
-                      </span>
+                        [2] Password
+                      </button>
                     </>
                   )}
-                </label>
-
-                <div
-                  className="tower-input-wrap"
-                  data-empty={!query ? 'true' : undefined}
-                  data-native-caret={!showBlockCursor ? 'true' : undefined}
-                >
-                  <div className="tower-input-mirror" aria-hidden="true" data-i18n="off">
-                    <span className="tower-typed">
-                      {authFlow?.step === 'password' ? maskSecretInput(query) : query}
-                    </span>
-                    {showBlockCursor && (
-                      <span className={`tower-block-cursor${inputFocused ? ' is-focused' : ''}`} />
-                    )}
-                    {autocomplete.ghost && <span className="tower-ghost">{autocomplete.ghost}</span>}
-                  </div>
-                  <input
-                    id="tower-command"
-                    type={authFlow?.step === 'password' ? 'password' : 'text'}
-                    disabled={authFlow?.step === 'verifying'}
-                    spellCheck={false}
-                    autoComplete={
-                      authFlow?.step === 'email'
-                        ? 'username'
-                        : authFlow?.step === 'password'
-                          ? 'current-password'
-                          : 'off'
-                    }
-                    autoCapitalize="off"
-                    ref={input}
-                    role="combobox"
-                    aria-label="@i18n:ui.searchTowerCommands@"
-                    aria-controls="tower-results"
-                    aria-expanded={showDrawer}
-                    aria-activedescendant={
-                      showDrawer && filteredCommands[picked] ? `tower-option-${picked}` : undefined
-                    }
-                    value={query}
-                    placeholder={
-                      authFlow?.step === 'method'
-                        ? t('terminal.authPlaceholderMethod')
-                        : authFlow?.step === 'email'
-                          ? t('terminal.authPlaceholderEmail')
-                          : authFlow?.step === 'password'
-                            ? t('terminal.authPlaceholderPassword')
-                            : liveMode !== 'shell'
-                              ? t('terminal.watchActive')
-                              : t('terminal.placeholder')
-                    }
-                    onFocus={e => {
-                      setInputFocused(true)
-                      updateCaretPosition(e.currentTarget)
-                    }}
-                    onBlur={() => setInputFocused(false)}
-                    onClick={e => updateCaretPosition(e.currentTarget)}
-                    onKeyUp={e => updateCaretPosition(e.currentTarget)}
-                    onSelect={e => updateCaretPosition(e.currentTarget)}
-                    onCompositionStart={() => setComposing(true)}
-                    onCompositionEnd={e => {
-                      setComposing(false)
-                      updateCaretPosition(e.currentTarget)
-                    }}
-                    onChange={e => {
-                      setQuery(e.target.value)
-                      setPicked(0)
-                      setHistoryIndex(-1)
-                      updateCaretPosition(e.currentTarget)
-                    }}
-                    onKeyDown={handleInputKeyDown}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {!authFlow && !showDrawer && liveMode === 'shell' && (
-              <div className="tower-quickbar" data-i18n="off">
-                {[...QUICK_CHIP_IDS, sessionAdmin ? 'sudo stats' : 'login'].map(id => {
-                  const cmd = allCommands.find(c => c.id === id)
-                  if (!cmd) return null
-                  return (
+                  <span className="tower-dock-note">
+                    {authFlow.step === 'verifying'
+                      ? 'Verifying engineer credentials...'
+                      : authFlow.step === 'password'
+                        ? 'Password masked · excluded from shell history'
+                        : authFlow.step === 'email'
+                          ? 'Enter administrator email and press Enter'
+                          : 'Choose auth method or type email directly'}
+                  </span>
+                  {authFlow.step !== 'verifying' && (
                     <button
                       type="button"
-                      key={id}
-                      className="tower-chip"
-                      onClick={() => executeCommandItem(cmd)}
+                      className="tower-dock-action"
+                      onClick={() => {
+                        setAuthFlow(null)
+                        setQuery('')
+                        setExitCode(130)
+                        appendLines([
+                          makeLine([{ text: '[AUTH] Authentication cancelled.', tone: 'muted' }], {
+                            noTranslate: true,
+                          }),
+                        ])
+                        input.current?.focus()
+                      }}
                     >
-                      {id}
+                      CANCEL (^C)
                     </button>
-                  )
-                })}
-                <button
-                  type="button"
-                  className="tower-chip is-all"
-                  onClick={() => {
-                    setShowAllCommands(true)
-                    setPicked(0)
-                    input.current?.focus()
-                  }}
-                >
-                  ALL ({allCommands.length})
-                </button>
-              </div>
-            )}
-
-            {showDrawer && (
-              <div id="tower-results" role="listbox" aria-label="@i18n:ui.availableCommands@">
-                {filteredCommands.map((command, i) => (
+                  )}
+                </>
+              ) : liveMode !== 'shell' ? (
+                <>
+                  <span className="tower-dock-note">
+                    {liveMode === 'lights'
+                      ? 'Wait for all 5 lights out, then press SPACE or ENTER'
+                      : `Active feed: ${liveMode.toUpperCase()} · press Q or ^C to return`}
+                  </span>
                   <button
                     type="button"
-                    role="option"
-                    aria-selected={picked === i}
-                    id={`tower-option-${i}`}
-                    key={command.id}
-                    onPointerMove={() => setPicked(i)}
-                    onClick={() => executeCommandItem(command)}
+                    className="tower-dock-action"
+                    onClick={() => {
+                      clearAsyncShell()
+                      input.current?.focus()
+                    }}
                   >
-                    <code>{command.id}</code>
-                    <b>{command.label}</b>
-                    <span>{command.hint}</span>
+                    STOP (^C)
                   </button>
-                ))}
-                {!filteredCommands.length && (
-                  <p className="tower-no-match">{"@i18n:ui.noCommandsFound@"}</p>
-                )}
-              </div>
-            )}
+                </>
+              ) : showInlineSuggestions ? (
+                filteredCommands.length > 0 ? (
+                  <div
+                    id="tower-results"
+                    ref={listboxRef}
+                    className="tower-suggest-list"
+                    role="listbox"
+                    aria-label="@i18n:ui.availableCommands@"
+                  >
+                    {filteredCommands.map((command, i) => (
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={picked === i}
+                        id={`tower-option-${i}`}
+                        key={command.id}
+                        className="tower-suggest-chip"
+                        onPointerMove={() => setPicked(i)}
+                        onClick={() => executeCommandItem(command)}
+                      >
+                        <code>{command.id}</code>
+                        <b>{command.label}</b>
+                      </button>
+                    ))}
+                  </div>
+                ) : autocomplete.bestMatch ? (
+                  <>
+                    <button
+                      type="button"
+                      className="tower-chip"
+                      onClick={() => {
+                        setQuery(autocomplete.bestMatch!)
+                        setPicked(0)
+                        setCaretAtEnd(true)
+                        input.current?.focus()
+                      }}
+                    >
+                      TAB → {autocomplete.bestMatch}
+                    </button>
+                    <span className="tower-dock-note">Press Tab / → to complete, Enter to run</span>
+                  </>
+                ) : (
+                  <span className="tower-dock-note">
+                    Press Enter to execute · type &apos;help&apos; for command index
+                  </span>
+                )
+              ) : (
+                <>
+                  {[...QUICK_CHIP_IDS, sessionAdmin ? 'sudo stats' : 'login'].map(id => {
+                    const cmd = allCommands.find(c => c.id === id)
+                    if (!cmd) return null
+                    return (
+                      <button
+                        type="button"
+                        key={id}
+                        className="tower-chip"
+                        onClick={() => executeCommandItem(cmd)}
+                      >
+                        {id}
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    className="tower-chip is-all"
+                    onClick={() => {
+                      setShowAllCommands(v => !v)
+                      setPicked(0)
+                      input.current?.focus()
+                    }}
+                  >
+                    {showAllOverlay ? 'HIDE' : `ALL (${allCommands.length})`}
+                  </button>
+                </>
+              )}
+            </div>
 
             <footer className="tower-statusbar">
               <div className="tower-status-pills" data-i18n="off">
@@ -2912,16 +3091,9 @@ export default function TowerControl({
                   EXIT {exitCode}
                 </span>
                 {discoveredEggs.size > 0 && (
-                  <span className="tower-cwd-pill">EGGS {discoveredEggs.size}/10</span>
-                )}
-                {showAllCommands && !query.trim() && (
-                  <button
-                    type="button"
-                    className="tower-drawer-close"
-                    onClick={() => setShowAllCommands(false)}
-                  >
-                    HIDE LIST
-                  </button>
+                  <span className="tower-cwd-pill">
+                    EGGS {discoveredEggs.size}/{EASTER_EGG_IDS.length}
+                  </span>
                 )}
               </div>
               <span className="tower-status-hint">
