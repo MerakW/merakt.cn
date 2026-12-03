@@ -63,6 +63,19 @@ class DeployNotifyTests(unittest.TestCase):
         self.assertIn('[REDACTED_KEY]', cleaned)
         self.assertIn('[REDACTED]', cleaned)
 
+    def test_sanitize_error_summarizes_called_process_error_concisely(self):
+        raw_mkdir = (
+            "Command '['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', "
+            "'-i', '/tmp/merak-beta-ssh-xyz/id', 'user@host', 'mkdir -p -m 700 /tmp/merak-upload-beta-123']' "
+            "returned non-zero exit status 255."
+        )
+        summary = notify.sanitize_error(raw_mkdir)
+        self.assertEqual(summary, 'ssh (mkdir) 执行失败（exit 255，详见构建日志）')
+        self.assertNotIn('/tmp/', summary)
+
+        raw_deploy = "Command '['ssh', 'user@host', 'sudo /usr/bin/python3 /tmp/x/deploy-target.py deploy']' returned non-zero exit status 1."
+        self.assertEqual(notify.sanitize_error(raw_deploy), 'ssh (deploy-target.py) 执行失败（exit 1，详见构建日志）')
+
     def test_bark_skips_when_unconfigured_and_posts_json_without_key_in_url(self):
         self.assertEqual(notify.send_bark(self.prod_success, {}), ('skipped', None))
 

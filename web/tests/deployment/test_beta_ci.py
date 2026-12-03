@@ -161,6 +161,27 @@ class BetaCITests(unittest.TestCase):
             self.assertIn('--site-url https://beta.merakt.cn', activate_cmd)
             self.assertTrue(calls[4][-1].startswith('rm -rf /tmp/merak-upload-beta-'))
 
+    def test_upload_and_activate_retries_transient_mkdir_ssh_disconnect(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / 'merak-linux-amd64-test.tar.gz'
+            archive.write_bytes(b'archive-bytes')
+            digest = hashlib.sha256(b'archive-bytes').hexdigest()
+            config = beta_ci.parse_ssh_config(self.valid_env)
+            mkdir_attempts = 0
+
+            def fake_run(cmd, **kwargs):
+                nonlocal mkdir_attempts
+                if cmd[0] == 'ssh' and 'mkdir' in cmd[-1]:
+                    mkdir_attempts += 1
+                    if mkdir_attempts == 1:
+                        raise subprocess.CalledProcessError(255, cmd)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with patch.object(beta_ci.subprocess, 'run', side_effect=fake_run):
+                beta_ci.upload_and_activate(ROOT, archive, digest, '20261203-124500-abcdef123456-09', config, retry_delay=0)
+
+            self.assertEqual(mkdir_attempts, 2)
+
     def test_upload_and_activate_cleans_up_without_retrying_activation(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / 'merak-linux-amd64-test.tar.gz'

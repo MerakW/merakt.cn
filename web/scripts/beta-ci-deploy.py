@@ -217,6 +217,16 @@ def run_ssh_command(*args):
     )
 
 
+def retry_ssh_call(fn, retry_delay=5, attempts=3):
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except subprocess.CalledProcessError:
+            if attempt == attempts:
+                raise
+            time.sleep(retry_delay)
+
+
 def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config, retry_delay=5, commit=None, source_mode=False):
     if not re.fullmatch(r'[0-9A-Za-z-]+', release_id):
         raise ValueError(f'Invalid release ID: {release_id}')
@@ -235,19 +245,18 @@ def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config
         ssh_args = ssh_options(ssh_config['port'], key_path, known_hosts_path, is_scp=False)
         scp_args = ssh_options(ssh_config['port'], key_path, known_hosts_path, is_scp=True)
         try:
-            run_ssh_command('ssh', *ssh_args, target_host, shlex.join(['mkdir', '-m', '700', remote]))
+            retry_ssh_call(
+                lambda: run_ssh_command('ssh', *ssh_args, target_host, shlex.join(['mkdir', '-p', '-m', '700', remote])),
+                retry_delay=retry_delay,
+            )
             target_script = web_dir / 'scripts/deploy-target.py'
-            for attempt in range(1, 4):
-                try:
-                    run_ssh_command(
-                        'scp', '-q', *scp_args,
-                        str(archive), str(target_script), f'{target_host}:{remote}/',
-                    )
-                    break
-                except subprocess.CalledProcessError:
-                    if attempt == 3:
-                        raise
-                    time.sleep(retry_delay)
+            retry_ssh_call(
+                lambda: run_ssh_command(
+                    'scp', '-q', *scp_args,
+                    str(archive), str(target_script), f'{target_host}:{remote}/',
+                ),
+                retry_delay=retry_delay,
+            )
             activate_args = [
                 'sudo', '-n', '/usr/bin/python3', f'{remote}/deploy-target.py', 'deploy',
                 '--archive', f'{remote}/{archive.name}',

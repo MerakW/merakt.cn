@@ -60,6 +60,19 @@ def sanitize_error(message, max_len=240):
     text = re.sub(r'(?i)(authorization\s*:\s*\S+\s+)\S+', r'\1[REDACTED]', text)
     text = re.sub(r'(?i)\b(bearer|token|device_key|password|secret)\b\s*[:=]\s*\S+', r'\1=[REDACTED]', text)
     text = re.sub(r'\s+', ' ', text).strip()
+    cmd_match = re.match(
+        r"^Command\s+'?\[['\"]([^'\"]+)['\"](?:,.*)?\]'?\s+returned non-zero exit status\s+(\d+)\.?$",
+        text,
+    )
+    if cmd_match:
+        binary = Path(cmd_match.group(1)).name
+        code = cmd_match.group(2)
+        hint = ''
+        if 'deploy-target.py' in text:
+            hint = ' (deploy-target.py)'
+        elif 'mkdir' in text:
+            hint = ' (mkdir)'
+        text = f'{binary}{hint} 执行失败（exit {code}，详见构建日志）'
     if len(text) > max_len:
         return text[: max_len - 3].rstrip() + '...'
     return text

@@ -173,19 +173,18 @@ def upload_and_activate(web_dir, archive, archive_digest, release_id, ssh_config
         ssh_args = shared.ssh_options(ssh_config['port'], key_path, known_hosts_path, is_scp=False)
         scp_args = shared.ssh_options(ssh_config['port'], key_path, known_hosts_path, is_scp=True)
         try:
-            shared.run_ssh_command('ssh', *ssh_args, target_host, shlex.join(['mkdir', '-m', '700', remote]))
+            shared.retry_ssh_call(
+                lambda: shared.run_ssh_command('ssh', *ssh_args, target_host, shlex.join(['mkdir', '-p', '-m', '700', remote])),
+                retry_delay=retry_delay,
+            )
             target_script = web_dir / 'scripts/deploy-target.py'
-            for attempt in range(1, 4):
-                try:
-                    shared.run_ssh_command(
-                        'scp', '-q', *scp_args,
-                        str(archive), str(target_script), f'{target_host}:{remote}/',
-                    )
-                    break
-                except subprocess.CalledProcessError:
-                    if attempt == 3:
-                        raise
-                    time.sleep(retry_delay)
+            shared.retry_ssh_call(
+                lambda: shared.run_ssh_command(
+                    'scp', '-q', *scp_args,
+                    str(archive), str(target_script), f'{target_host}:{remote}/',
+                ),
+                retry_delay=retry_delay,
+            )
             activate_cmd = shlex.join([
                 'sudo', '-n', '/usr/bin/python3', f'{remote}/deploy-target.py', 'deploy',
                 '--archive', f'{remote}/{archive.name}',
