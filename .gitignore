@@ -12,6 +12,7 @@ docs/
 .rebuild-state/
 **/*.md
 !/README.md
+!/README.en.md
 .env*
 !.env.example
 .data/

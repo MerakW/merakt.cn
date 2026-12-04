@@ -19,10 +19,18 @@ export default withPayload({
   },
   outputFileTracingIncludes: { '/*': ['./src/lib/flights/fr24_fetch.py', './src/lib/flights/variflight_fetch.py'] },
   poweredByHeader: false,
-  // Beta builds opt out of indexing at the framework layer; Nginx adds the same header at the edge.
+  // Apply baseline security headers everywhere; Beta also opts out of indexing at the framework layer.
   async headers() {
-    if (process.env.SITE_ENV !== 'beta') return []
-    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] }]
+    const securityHeaders = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+    ]
+    if (process.env.SITE_ENV === 'beta') {
+      securityHeaders.push({ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' })
+    }
+    return [{ source: '/:path*', headers: securityHeaders }]
   },
   turbopack: { root: dirname(fileURLToPath(import.meta.url)) },
   // Build in CI/local; the 2 GB production host only runs the resulting image.

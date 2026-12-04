@@ -27,7 +27,8 @@ import { startFlightSyncWorker } from './lib/flights/sync-service'
 import { Friends } from './collections/Friends'
 import { FeatureFlags } from './collections/FeatureFlags'
 import { startPitLaneMonitor } from './lib/pit-lane-monitor'
-import { isBeta, siteOrigin } from './lib/site-env'
+import { isBeta } from './lib/site-env'
+import { resolveCsrfOrigins } from './lib/security-config'
 
 // Outgoing mail (Pit Lane garage invites / approvals / resets) from the no-reply mailbox; logged to the console when unset.
 // Beta never sends mail, even when production SMTP credentials are accidentally present.
@@ -45,7 +46,7 @@ export default buildConfig({
   secret: process.env.PAYLOAD_SECRET,
   cookiePrefix: isBeta ? 'merak-beta' : process.env.LOCAL_PREVIEW === '1' ? 'merak-preview' : process.env.SERVER_URL === 'http://127.0.0.1:3002' ? 'merak-qa' : 'payload',
   serverURL: process.env.SERVER_URL || 'http://127.0.0.1:3000',
-  csrf: isBeta ? [siteOrigin()] : process.env.LOCAL_PREVIEW === '1' ? ['http://127.0.0.1:3003', 'http://localhost:3003'] : [],
+  csrf: resolveCsrfOrigins(),
   admin: { user: 'users', avatar: { Component: './components/admin/RefreshableAvatar#RefreshableAvatar' }, dateFormat: 'yyyy-MM-dd HH:mm', importMap: { baseDir }, meta: { titleSuffix: ' · Merak 管理' }, components: { providers: ['./components/admin/AdminLocaleSync'], beforeLogin: ['./components/admin/FlightImportLink#PasskeyLoginLink'], afterNavLinks: ['./components/admin/FlightImportLink#FlightImportLink', './components/admin/RefreshableAvatar#RefreshAvatarButton'] } },
   i18n: { supportedLanguages: { zh, en }, fallbackLanguage: 'zh' },
   collections: [Users, Media, Photographers, Flights, Trips, Albums, Posts, Notes, Events, Checkins, Friends, PaddockSignals, FlightSyncJobs, FlightWorkerReplays, FlightProviderQueries, Passkeys, PasskeyChallenges].map(bilingualLabels),

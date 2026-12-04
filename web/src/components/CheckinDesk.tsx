@@ -10,16 +10,55 @@ import { imageURL } from '@/lib/assets'
 import { useState, useEffect, type CSSProperties } from 'react'
 type Entry = { id:number; name:string; message:string; date:string }
 type Airport = { iata:string; city:string; name:string }
+function mergeAirports(prev: Airport[], incoming: Airport[]): Airport[] {
+  if (!incoming.length) return prev
+  const map = new Map(prev.map(a => [a.iata, a]))
+  let changed = false
+  for (const item of incoming) {
+    if (!map.has(item.iata)) {
+      map.set(item.iata, item)
+      changed = true
+    }
+  }
+  return changed ? [...map.values()] : prev
+}
 export default function CheckinDesk({ entries, airports }: { entries:Entry[]; airports:Airport[] }) {
+  const [knownAirports,setKnownAirports]=useState<Airport[]>(airports)
   const [saving,setSaving]=useState(false), [download,setDownload]=useState('')
   useEffect(()=>()=>{if(download)URL.revokeObjectURL(download)},[download])
   const [view,setView]=useState<'pass'|'wall'>('pass')
   const [name,setName]=useState(''), [base,setBase]=useState(''), [message,setMessage]=useState('')
   const [issued,setIssued]=useState(false), [busy,setBusy]=useState(false), [sent,setSent]=useState(false), [error,setError]=useState('')
   const [mode,setMode]=useState<'flight'|'race'>('flight'), [team,setTeam]=useState<string>('Ferrari'), [passId,setPassId]=useState('')
-  useEffect(()=>{const code=new URLSearchParams(window.location.search).get('base');if(code&&airports.some(a=>a.iata===code))setBase(code)},[airports])
+  useEffect(()=>{
+    const raw=new URLSearchParams(window.location.search).get('base')?.trim().toUpperCase()
+    if(!raw||!/^[A-Z]{3}$/.test(raw))return
+    if(airports.some(a=>a.iata===raw)){setBase(raw);return}
+    const controller=new AbortController()
+    void fetch(`/api/airports?code=${encodeURIComponent(raw)}`,{signal:controller.signal})
+      .then(res=>res.ok?res.json():null)
+      .then((data:{airport?:Airport}|null)=>{
+        if(data?.airport){setKnownAirports(prev=>mergeAirports(prev,[data.airport!]));setBase(data.airport.iata)}
+      })
+      .catch(()=>{})
+    return()=>controller.abort()
+  },[airports])
+  useEffect(()=>{
+    const q=base.trim()
+    if(!q)return
+    const controller=new AbortController()
+    const timer=setTimeout(()=>{
+      void fetch(`/api/airports?q=${encodeURIComponent(q)}`,{signal:controller.signal})
+        .then(res=>res.ok?res.json():null)
+        .then((data:{airports?:Airport[]}|null)=>{
+          if(data?.airports?.length)setKnownAirports(prev=>mergeAirports(prev,data.airports!))
+        })
+        .catch(()=>{})
+    },150)
+    return()=>{clearTimeout(timer);controller.abort()}
+  },[base])
   const race = mode === 'race'
-  const airport=airports.find(a=>a.iata===base.toUpperCase().trim())
+  const airport=knownAirports.find(a=>a.iata===base.toUpperCase().trim())
   const code=airport?.iata || '–––'
   const pass=<Localized><div className={`visitor-boarding-pass airways-pass ${issued?'pass-issued':''}`}>
     <div className="pass-band"><div className="airways-brand"><img src={imageURL('/images/card/merak-mark.svg')} width={32} height={29} alt="" /><span>MERAK AIRWAYS<small>THE PAW-LACE™ SUITE</small></span></div><span>{"@i18n:ui.boardingPass@"}<br />BOARDING PASS</span></div>
@@ -32,9 +71,9 @@ export default function CheckinDesk({ entries, airports }: { entries:Entry[]; ai
   </div></Localized>
   const paddockPass=<Localized><div className="paddock-credential" style={{'--team-color':teamColors[team]||teamColors.Ferrari} as CSSProperties}><div className="pass-lanyard" aria-hidden="true"><span>PADDOCK CLUB · MERAK · 51</span></div><div className="pass-hardware" aria-hidden="true"><i/><b/></div><div className={`paddock-pass ${issued?'pass-issued':''}`}><div className="paddock-slot" aria-hidden="true"/><div className="credential-lines" aria-hidden="true"/><header><b>PADDOCK<br/>CLUB</b><small>HANGZHOU GRAND PRIX</small></header><div className="credential-team"><div className="credential-logo-frame">{teamLogos[team]&&<img crossOrigin="anonymous" src={imageURL(`/team-logos/${teamLogos[team]}-full-dark.svg`)} style={{width:teamLogoSize(team).width,height:teamLogoSize(team).height}} width={teamLogoSize(team).width} height={teamLogoSize(team).height} alt={`${team} Logo`}/>}</div><span>TEAM</span><strong>{team.toUpperCase()}</strong></div><div className="credential-circuit"><WestLakeCircuit/><b>WEST LAKE CIRCUIT</b><small>HANGZHOU / CHINA</small><a className="circuit-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></div><div className="paddock-guest"><span>GUEST</span><strong>{name.trim()?<span data-i18n="off">{name.trim()}</span>:"@i18n:ui.yourName@"}</strong></div><div className="paddock-access"><span>PASS NO.</span><b>{passId||'— — — —'}</b>{message.trim()&&<p data-i18n="off">{message.trim()}</p>}</div><div className="credential-bottom"><span>★</span> PADDOCK ACCESS <b>51</b></div><footer><span>{sent?"@i18n:ui.submittedPendingReview@":issued?"@i18n:ui.issued@":'PREVIEW'}</span><small>MERAK / HANGZHOU</small></footer></div></div></Localized>
 
-  return <Localized><><nav className="visitor-views" data-view={view} aria-label="@i18n:ui.loungeViews@"><button aria-pressed={view==='pass'} onClick={()=>setView('pass')}>{"@i18n:ui.getASouvenirPass@ "}<span>VISITOR PASS</span></button><button aria-pressed={view==='wall'} onClick={()=>setView('wall')}>{"@i18n:ui.guestbook@ "}<span>{entries.length} {" @i18n:ui.visits@"}</span></button></nav><div className="visitor-panel visitor-panel-pass" hidden={view!=='pass'}><div className="pass-mode" role="group" aria-label="@i18n:ui.chooseAPassType@">{(['flight','race'] as const).map(value=><button type="button" key={value} aria-pressed={mode===value} disabled={busy||saving} onClick={()=>{if(mode===value)return;setMode(value);setIssued(false);setSent(false);setError('');setPassId('');setDownload('')}}>{value==='flight'?"@i18n:ui.flightMode@":"@i18n:ui.raceMode@"}</button>)}</div><section className="boarding-desk" aria-labelledby="boarding-title"><div className="boarding-controls"><p className="kicker">{race?"@i18n:ui.paddockAccess@":"@i18n:ui.selfCheckIn@"}</p><h2 id="boarding-title">{race?"@i18n:ui.paddockPass@":"@i18n:ui.boardingPass@"}</h2>{!issued?<form onSubmit={e=>{e.preventDefault();if(!name.trim()){setError("@i18n:ui.pleaseEnterANickname@");return}if(!race&&!airport){setError("@i18n:ui.chooseAnAirportFromTheListOrEnter@");return}setError('');setPassId('HGH-'+Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase());setIssued(true);setDownload('')}}>
+  return <Localized><><nav className="visitor-views" data-view={view} aria-label="@i18n:ui.loungeViews@"><button aria-pressed={view==='pass'} onClick={()=>setView('pass')}>{"@i18n:ui.getASouvenirPass@ "}<span>VISITOR PASS</span></button><button aria-pressed={view==='wall'} onClick={()=>setView('wall')}>{"@i18n:ui.guestbook@ "}<span>{entries.length} {" @i18n:ui.visits@"}</span></button></nav><div className="visitor-panel visitor-panel-pass" hidden={view!=='pass'}><div className="pass-mode" role="group" aria-label="@i18n:ui.chooseAPassType@">{(['flight','race'] as const).map(value=><button type="button" key={value} aria-pressed={mode===value} disabled={busy||saving} onClick={()=>{if(mode===value)return;setMode(value);setIssued(false);setSent(false);setError('');setPassId('');setDownload('')}}>{value==='flight'?"@i18n:ui.flightMode@":"@i18n:ui.raceMode@"}</button>)}</div><section className="boarding-desk" aria-labelledby="boarding-title"><div className="boarding-controls"><p className="kicker">{race?"@i18n:ui.paddockAccess@":"@i18n:ui.selfCheckIn@"}</p><h2 id="boarding-title">{race?"@i18n:ui.paddockPass@":"@i18n:ui.boardingPass@"}</h2>{!issued?<form onSubmit={async e=>{e.preventDefault();if(!name.trim()){setError("@i18n:ui.pleaseEnterANickname@");return}let resolved=airport;if(!race&&!resolved){const normalized=base.trim().toUpperCase();if(/^[A-Z]{3}$/.test(normalized)){setBusy(true);try{const res=await fetch(`/api/airports?code=${encodeURIComponent(normalized)}`);if(res.ok){const data=await res.json() as {airport?:Airport};if(data.airport){resolved=data.airport;setKnownAirports(prev=>mergeAirports(prev,[data.airport!]))}}}catch{}finally{setBusy(false)}}}if(!race&&!resolved){setError("@i18n:ui.chooseAnAirportFromTheListOrEnter@");return}setError('');setPassId('HGH-'+Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase());setIssued(true);setDownload('')}}>
     <label>{race?"@i18n:ui.guestNickname@":"@i18n:ui.passengerName@"}<input name="name" value={name} onChange={e=>setName(e.target.value)} maxLength={40} required autoComplete="nickname" placeholder="@i18n:ui.aNicknameIsFine@" /></label>
-    {race?<><label>{"@i18n:ui.team@"}<select value={team} onChange={e=>setTeam(e.target.value)}>{teams.map(t=><option key={t}>{t}</option>)}</select></label><p className="tifosi-message" role="status">{team==='Ferrari'?"@i18n:ui.oneMoreLongSufferingTifosiForzaFerrari@":''}</p></>:<><label>{"@i18n:ui.homeAirport@"}<input list="base-airports" value={base} onChange={e=>setBase(e.target.value)} required maxLength={3} placeholder="@i18n:ui.iataCodeEGPvg@" autoComplete="off" /><datalist id="base-airports">{airports.map(a=><option value={a.iata} key={a.iata}>{a.city} · {a.name}</option>)}</datalist></label><div className="base-shortcuts" role="group" aria-label="@i18n:ui.popularHomeAirports@">{['PEK','PKX','PVG','CAN','SZX','HGH'].map(a=><button type="button" key={a} aria-pressed={base===a} onClick={()=>setBase(a)}>{a}</button>)}</div></>}
+    {race?<><label>{"@i18n:ui.team@"}<select value={team} onChange={e=>setTeam(e.target.value)}>{teams.map(t=><option key={t}>{t}</option>)}</select></label><p className="tifosi-message" role="status">{team==='Ferrari'?"@i18n:ui.oneMoreLongSufferingTifosiForzaFerrari@":''}</p></>:<><label>{"@i18n:ui.homeAirport@"}<input list="base-airports" value={base} onChange={e=>setBase(e.target.value)} required maxLength={3} placeholder="@i18n:ui.iataCodeEGPvg@" autoComplete="off" /><datalist id="base-airports">{knownAirports.map(a=><option value={a.iata} key={a.iata}>{a.city} · {a.name}</option>)}</datalist></label><div className="base-shortcuts" role="group" aria-label="@i18n:ui.popularHomeAirports@">{['PEK','PKX','PVG','CAN','SZX','HGH'].map(a=><button type="button" key={a} aria-pressed={base===a} onClick={()=>setBase(a)}>{a}</button>)}</div></>}
     <button className="issue-pass" type="submit">{race?"@i18n:ui.getYourPaddockPass@":"@i18n:ui.getYourBoardingPass@"} <span aria-hidden="true"><ArrowIcon direction="up-right" /></span></button>
   </form>:<div className="boarding-confirm"><h3 role="status">{race?"@i18n:ui.yourPaddockPassIsReady@":"@i18n:ui.yourBoardingPassIsReady@"}</h3><div className="pass-save-actions"><button type="button" disabled={saving} onClick={async()=>{
       setSaving(true);setError('')

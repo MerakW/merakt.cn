@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildPitLane, cellWidth, fnv1a, nextHealth, padCells, colorTyre, resolveTyre, scopePoint, timingOrder, virtualBearing, virtualFrequency, virtualLap, type FriendInput, type Health } from '../src/lib/pit-lane'
-import { discoverIcons, pngFromIco, publicTarget } from '../src/lib/pit-lane-monitor'
+import { createSafeLookup, discoverIcons, isPublicIP, pngFromIco, publicTarget } from '../src/lib/pit-lane-monitor'
 
 const now = Date.parse('2026-10-30T12:00:00Z')
 const friend = (tla: string, extra: Partial<FriendInput> = {}): FriendInput => ({ id: tla, tla, name: `${tla} Team`, url: `https://${tla.toLowerCase()}.example`, ...extra })
@@ -93,4 +93,37 @@ test('BMP favicon frames decode to RGBA with the AND mask applied', async () => 
   const pal = Buffer.from([10, 20, 30, 0]), px = Buffer.alloc(8), m8 = Buffer.alloc(8)
   assert.deepEqual([...rgbaFromIcoBmp(Buffer.concat([h8, pal, px, m8]))!.data.subarray(0, 4)], [30, 20, 10, 255])
   assert.equal(rgbaFromIcoBmp(Buffer.alloc(10)), null)
+})
+
+test('isPublicIP and createSafeLookup block private, loopback, metadata, and mapped addresses', () => {
+  for (const addr of [
+    '0.0.0.0', '10.0.0.1', '100.64.0.1', '100.127.255.254', '127.0.0.1', '169.254.169.254',
+    '172.16.0.1', '172.31.255.254', '192.0.0.1', '192.0.2.1', '192.168.1.1', '198.18.0.1',
+    '198.51.100.1', '203.0.113.1', '224.0.0.1', '240.0.0.1', '255.255.255.255',
+    '::', '::1', '[::1]', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'ff02::1', '2001:db8::1',
+    '::ffff:127.0.0.1', '::ffff:169.254.169.254', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '0:0:0:0:0:ffff:127.0.0.1',
+  ]) {
+    assert.equal(isPublicIP(addr), false, addr)
+  }
+  for (const addr of ['1.1.1.1', '8.8.8.8', '100.128.0.1', '172.32.0.1', '2606:4700:4700::1111', '::ffff:1.1.1.1', '::ffff:0101:0101']) {
+    assert.equal(isPublicIP(addr), true, addr)
+  }
+
+  const blockedLookup = createSafeLookup((_host, _opts, cb) => cb(null, [{ address: '127.0.0.1', family: 4 }]))
+  blockedLookup('evil.example', { all: false }, err => assert.match(String(err), /blocked target/))
+  blockedLookup('evil.example', { all: true }, err => assert.match(String(err), /blocked target/))
+
+  const mixedLookup = createSafeLookup((_host, _opts, cb) => cb(null, [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.5', family: 4 }]))
+  mixedLookup('mixed.example', { all: true }, err => assert.match(String(err), /blocked target/))
+
+  const okLookup = createSafeLookup((_host, _opts, cb) => cb(null, [{ address: '93.184.216.34', family: 4 }]))
+  okLookup('good.example', { all: false }, (err, address, family) => {
+    assert.equal(err, null)
+    assert.equal(address, '93.184.216.34')
+    assert.equal(family, 4)
+  })
+  okLookup('good.example', { all: true }, (err, addresses) => {
+    assert.equal(err, null)
+    assert.deepEqual(addresses, [{ address: '93.184.216.34', family: 4 }])
+  })
 })

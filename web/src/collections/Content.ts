@@ -5,7 +5,7 @@ import type { CollectionConfig, Field, GlobalConfig } from 'payload'
 import { adminOnly, editingAccess, publishedOnly, visiblePublished } from '@/lib/access'
 import { maintenanceExpired } from '@/lib/maintenance-time'
 import { visibilityFields } from './Flights'
-import { isBeta, siteOrigin } from '@/lib/site-env'
+import { isSecureAuthCookie } from '@/lib/security-config'
 
 const slugField: Field = { name: 'slug', label: "ui.urlSlug", type: 'text', required: true, unique: true, validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) || '使用小写字母、数字和连字符。' }
 const compoundField: Field = { name: 'compound', label: "ui.tyreCompound", type: 'select', options: [{ label: "ui.automaticByTextLength", value: 'auto' }, { label: "ui.sSoftQuickThoughts", value: 'S' }, { label: "ui.mMediumEveryday", value: 'M' }, { label: "ui.hHardLongRead", value: 'H' }, { label: "ui.iIntermediateMood", value: 'I' }], defaultValue: 'auto' }
@@ -13,7 +13,7 @@ const englishField = (name: string, label: string, type: 'text' | 'textarea' | '
 const versions = { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 30 }
 
 export const Users: CollectionConfig = {
-  slug: 'users', labels: { singular: "ui.administrators", plural: "ui.administrators" }, auth: { tokenExpiration: 7200, maxLoginAttempts: 5, lockTime: 600000, ...(isBeta ? { cookies: { secure: siteOrigin().startsWith('https:'), sameSite: 'Lax' as const } } : {}) },
+  slug: 'users', labels: { singular: "ui.administrators", plural: "ui.administrators" }, auth: { tokenExpiration: 7200, maxLoginAttempts: 5, lockTime: 600000, cookies: { secure: isSecureAuthCookie(), sameSite: 'Lax' as const } },
   hooks: { beforeDelete: [async ({ id, req }) => {
     await req.payload.delete({ collection: 'passkeys', req, where: { user: { equals: id } } })
     await req.payload.delete({ collection: 'passkey-challenges', req, where: { userID: { equals: id } } })
@@ -136,7 +136,7 @@ export const SiteSettings: GlobalConfig = {
     { name: 'maintenanceStartedAt', type: 'date', admin: { hidden: true } },
     { name: 'forzaFerrari', label: "ui.forzaFerrariManualCelebration", type: 'checkbox', defaultValue: false },
     { name: 'title', label: "ui.siteTitle", type: 'text', defaultValue: 'Merak · 数字围场' },
-    { name: 'intro', label: "ui.homeIntroduction", type: 'textarea', defaultValue: '住在杭州，喜欢航空、F1 和 Furry。平时会折腾智能家居，也经常给自己挖点新坑。' },
+    { name: 'intro', label: "ui.homeIntroduction", type: 'textarea', defaultValue: '住在杭州，喜欢航空、F1 和 Furry。平时会折腾智能家居，也经常给自己挖点新坑。', admin: { hidden: true } },
     {
       name: 'heroImages',
       label: 'ui.heroCarouselImages',
@@ -161,8 +161,8 @@ export const SiteSettings: GlobalConfig = {
     },
     { name: 'heroImage', label: "ui.heroImage", type: 'upload', relationTo: 'media' },
     { name: 'featuredAlbum', label: "ui.featuredAlbum", type: 'relationship', relationTo: 'albums' },
-    { name: 'pinnedPosts', label: "ui.homePagePostOrder", type: 'relationship', relationTo: 'posts', hasMany: true },
-    { name: 'showAstronix', label: "ui.showAstronixLink", type: 'checkbox', defaultValue: false },
-    { name: 'showAirways', label: "ui.showMerakAirwaysLink", type: 'checkbox', defaultValue: false },
+    { name: 'pinnedPosts', label: "ui.homePagePostOrder", type: 'relationship', relationTo: 'posts', hasMany: true, admin: { hidden: true } },
+    { name: 'showAstronix', label: "ui.showAstronixLink", type: 'checkbox', defaultValue: false, admin: { hidden: true } },
+    { name: 'showAirways', label: "ui.showMerakAirwaysLink", type: 'checkbox', defaultValue: false, admin: { hidden: true } },
   ],
 }

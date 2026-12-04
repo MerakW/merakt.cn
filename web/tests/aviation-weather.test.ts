@@ -169,3 +169,52 @@ test('fetchAviationWeather defaults to ZSHC, caches responses, and supports FAA 
     else process.env.PIT_LANE_METAR = prevEnv
   }
 })
+
+test('/api/metar enforces refresh rate limit and per-station refresh cooldown', async () => {
+  clearAviationWeatherCache()
+  const { GET: getMetar } = await import('../src/app/(frontend)/api/metar/route')
+  const prevEnv = process.env.PIT_LANE_METAR
+  const prevFetch = globalThis.fetch
+  delete process.env.PIT_LANE_METAR
+
+  let upstreamCalls = 0
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    upstreamCalls++
+    const u = String(url)
+    if (u.includes('ids=KJFK')) return new Response('KJFK 031251Z 21010KT 10SM FEW050 15/06 A3005', { status: 200 })
+    return new Response('ZSHC 031300Z 08008KT CAVOK 20/12 Q1017 NOSIG', { status: 200 })
+  }) as typeof fetch
+
+  try {
+    for (let i = 0; i < 4; i++) {
+      const res = await getMetar(new Request('https://merakt.cn/api/metar?station=ZSHC&refresh=1', {
+        headers: { 'x-real-ip': '198.51.100.77' },
+      }))
+      assert.equal(res.status, 200)
+    }
+    const blocked = await getMetar(new Request('https://merakt.cn/api/metar?station=ZSHC&refresh=1', {
+      headers: { 'x-real-ip': '198.51.100.77' },
+    }))
+    assert.equal(blocked.status, 429)
+    assert.equal(blocked.headers.get('Retry-After'), '60')
+
+    const beforeJfk = upstreamCalls
+    const firstJfk = await getMetar(new Request('https://merakt.cn/api/metar?station=KJFK&refresh=1', {
+      headers: { 'x-real-ip': '198.51.100.78' },
+    }))
+    assert.equal(firstJfk.status, 200)
+    assert.equal(upstreamCalls, beforeJfk + 1)
+
+    const secondJfk = await getMetar(new Request('https://merakt.cn/api/metar?station=KJFK&refresh=1', {
+      headers: { 'x-real-ip': '198.51.100.79' },
+    }))
+    assert.equal(secondJfk.status, 200)
+    assert.equal(upstreamCalls, beforeJfk + 1)
+    assert.equal(secondJfk.headers.get('Cache-Control'), 'public, max-age=60, stale-while-revalidate=240')
+  } finally {
+    globalThis.fetch = prevFetch
+    clearAviationWeatherCache()
+    if (prevEnv === undefined) delete process.env.PIT_LANE_METAR
+    else process.env.PIT_LANE_METAR = prevEnv
+  }
+})

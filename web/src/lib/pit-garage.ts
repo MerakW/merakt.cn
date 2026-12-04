@@ -5,6 +5,7 @@ import { FRIEND_TYRES, HEX_PATTERN, safeHttpURL, type FriendTyre } from './pit-l
 import { readJSON, reply, text, trustedOrigin } from './pit-lane-request'
 import { EMAIL_PATTERN, PASSWORD_MAX, PASSWORD_MIN } from './pit-garage-rules'
 import { garageMail, type GarageMail, type GarageMailFriend, type NoticeMail, type PitMailExtra } from './pit-garage-mail'
+import { clientIP, createRateLimiter } from './rate-limit'
 import { isBeta } from '@/lib/site-env'
 
 /**
@@ -90,15 +91,9 @@ const view = (friend: GarageFriend) => ({
 })
 
 // ---- rate limits (per process; proxies may add more) ----
-const windows = new Map<string, number[]>()
-function limited(bucket: string, max: number, span = 60000): boolean {
-  const now = Date.now(), list = windows.get(bucket) || []
-  while (list.length && list[0] < now - span) list.shift()
-  if (windows.size > 5000) windows.clear()
-  if (list.length >= max) { windows.set(bucket, list); return true }
-  list.push(now); windows.set(bucket, list); return false
-}
-const client = (req: PayloadRequest) => req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
+export { clientIP, createRateLimiter }
+const limited = createRateLimiter(5000)
+const client = (req: PayloadRequest) => clientIP(req.headers)
 
 async function post(req: PayloadRequest): Promise<Record<string, unknown> | Response> {
   if (!trustedOrigin(req)) return reply('pitLane.error.origin', 403)

@@ -1,9 +1,10 @@
+import { cache } from 'react'
 import type { Locale } from './i18n/core'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { publicAlbum } from './gallery'
 
-export async function getGallery(locale: Locale = 'zh-CN') {
+const cachedGallery = cache(async (locale: Locale = 'zh-CN') => {
   const payload = await getPayload({ config })
   const records = []
   let page = 1
@@ -14,4 +15,8 @@ export async function getGallery(locale: Locale = 'zh-CN') {
     page++
   }
   return records
+})
+
+export async function getGallery(locale: Locale = 'zh-CN') {
+  return cachedGallery(locale)
 }

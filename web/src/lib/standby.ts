@@ -71,3 +71,17 @@ export function formatStandbyElapsed(seconds: number): string {
   const secs = safe % 60
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
+
+export function isMediaCurrentlyPlaying(): boolean {
+  const media = document.querySelectorAll<HTMLMediaElement>('audio,video')
+  for (const el of media) {
+    if (!el.paused && !el.ended) return true
+  }
+  return false
+}
+
+export function isEditingFocused(): boolean {
+  const active = document.activeElement as HTMLElement | null
+  if (!active) return false
+  return Boolean(active.closest('input,textarea,select,[contenteditable="true"]'))
+}

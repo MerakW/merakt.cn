@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 import sharp from 'sharp'
+import { lookup as dnsLookup } from 'node:dns'
 import { isIP } from 'node:net'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
@@ -40,6 +41,93 @@ const cookieHeader = (jar: CookieJar | undefined, url: URL) => [...(jar?.get(url
 type FriendDoc = { id: number; tla: string; name: string; url: string; logoSource?: string | null; logo?: number | { id: number; filename?: string | null } | null; health?: Health | null; logoCheckedAt?: string | null }
 export type LogoFriend = Pick<FriendDoc, 'id' | 'tla' | 'name' | 'url' | 'logo'>
 
+/** Check whether a parsed IPv4 or IPv6 literal is a globally routable public address. */
+export function isPublicIP(address: string): boolean {
+  const addr = address.trim().replace(/^\[|\]$/g, '').toLowerCase()
+  const v4MappedDotted = addr.match(/^(?:::ffff:|(?:0+:){5}ffff:)(\d+\.\d+\.\d+\.\d+)$/)
+  if (v4MappedDotted) return isPublicIP(v4MappedDotted[1])
+  const v4MappedHex = addr.match(/^(?:::ffff:|(?:0+:){5}ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
+  if (v4MappedHex) {
+    const hi = Number.parseInt(v4MappedHex[1], 16)
+    const lo = Number.parseInt(v4MappedHex[2], 16)
+    return isPublicIP(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`)
+  }
+  const version = isIP(addr)
+  if (version === 4) {
+    const [a, b, c] = addr.split('.').map(Number)
+    if (
+      a === 0 ||
+      a === 10 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+      (a === 192 && b === 168) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113) ||
+      a >= 224
+    ) {
+      return false
+    }
+    return true
+  }
+  if (version === 6) {
+    if (
+      addr === '::' ||
+      addr === '::1' ||
+      /^(?:0+:){7}0*[01]$/.test(addr) ||
+      /^f[cd]/.test(addr) ||
+      /^fe[89ab]/.test(addr) ||
+      /^ff/.test(addr) ||
+      addr.startsWith('::ffff:') ||
+      /^(?:0+:){5}ffff:/.test(addr) ||
+      /^2001:0?db8:/.test(addr)
+    ) {
+      return false
+    }
+    return true
+  }
+  return false
+}
+
+export type LookupEntry = { address: string; family: number }
+export type DnsResolver = (
+  hostname: string,
+  options: { all: true; family?: number; hints?: number; verbatim?: boolean },
+  callback: (err: NodeJS.ErrnoException | null, addresses: LookupEntry[]) => void,
+) => void
+
+/** Wrap DNS resolution so every resolved IP is verified public before TCP connect. */
+export function createSafeLookup(resolver: DnsResolver = dnsLookup as unknown as DnsResolver) {
+  return function safeLookup(
+    hostname: string,
+    options: number | Record<string, unknown> | ((err: NodeJS.ErrnoException | null, address: string | LookupEntry[], family?: number) => void),
+    maybeCallback?: (err: NodeJS.ErrnoException | null, address: string | LookupEntry[], family?: number) => void,
+  ) {
+    const callback = typeof options === 'function' ? options : maybeCallback!
+    const opts = typeof options === 'object' && options !== null ? options : typeof options === 'number' ? { family: options } : {}
+    const wantAll = Boolean((opts as { all?: boolean }).all)
+    resolver(hostname, { ...opts, all: true }, (err, entries) => {
+      if (err || !entries?.length) {
+        callback(err || new Error('DNS lookup failed'), '')
+        return
+      }
+      for (const entry of entries) {
+        if (!isPublicIP(entry.address)) {
+          callback(new Error('blocked target'), '')
+          return
+        }
+      }
+      if (wantAll) callback(null, entries)
+      else callback(null, entries[0].address, entries[0].family)
+    })
+  }
+}
+
+const safeLookup = createSafeLookup()
+
 /** Friends are admin-approved, but still refuse loopback/private targets. */
 export function publicTarget(value: string): URL | null {
   const href = safeHttpURL(value)
@@ -47,8 +135,7 @@ export function publicTarget(value: string): URL | null {
   const url = new URL(href)
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return null
-  if (isIP(host) === 4 && /^(0\.|10\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host)) return null
-  if (isIP(host) === 6 && /^(::1?$|f[cd]|fe80|::ffff:)/.test(host)) return null
+  if (isIP(host) !== 0 && !isPublicIP(host)) return null
   return url
 }
 
@@ -59,7 +146,7 @@ export function publicTarget(value: string): URL | null {
 function get(url: URL, headers: Record<string, string>): Promise<Response> {
   return new Promise((resolve, reject) => {
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest
-    const req = send(url, { method: 'GET', headers, timeout: TIMEOUT }, res => {
+    const req = send(url, { method: 'GET', headers, timeout: TIMEOUT, lookup: safeLookup as never }, res => {
       const status = res.statusCode || 502, list = new Headers()
       for (const [name, value] of Object.entries(res.headers)) for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) list.append(name, String(item))
       const empty = [204, 205, 304].includes(status) || status < 200

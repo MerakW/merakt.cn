@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { garageMail, hashPassword, hashToken, newToken, normalEmail, readSession, sessionToken, validPassword, verifyPassword } from '../src/lib/pit-garage'
+import { clientIP, createRateLimiter, garageMail, hashPassword, hashToken, newToken, normalEmail, readSession, sessionToken, validPassword, verifyPassword } from '../src/lib/pit-garage'
 
 test('garage passwords are salted scrypt hashes and verify only the right password', async () => {
   const one = await hashPassword('correct horse'), two = await hashPassword('correct horse')
@@ -54,4 +54,25 @@ test('applicant notices: receipt carries the ticket, results reflect the decisio
   assert.match(garageMail('live', { ...friend, bay: 4 }, 'https://merakt.cn/pit-lane', now).html, /BAY P04/)
   const rejected = garageMail('rejected', friend, 'https://merakt.cn/pit-lane#stewards', now, { note: '<i>互链未找到</i>' })
   assert.match(rejected.text, /干事备注：<i>互链未找到<\/i>/); assert.ok(!rejected.html.includes('<i>互链'))
+})
+
+test('clientIP ignores spoofed cf-connecting-ip by default and rate limiter evicts oldest without wiping active buckets', () => {
+  const headers = new Headers({
+    'cf-connecting-ip': '203.0.113.99',
+    'x-real-ip': '198.51.100.12',
+    'x-forwarded-for': '198.51.100.12, 10.0.0.1',
+  })
+  assert.equal(clientIP(headers, false), '198.51.100.12')
+  assert.equal(clientIP(headers, true), '203.0.113.99')
+  assert.equal(clientIP(new Headers({ 'x-forwarded-for': '192.0.2.5, 10.0.0.2' }), false), '192.0.2.5')
+  assert.equal(clientIP(new Headers(), false), 'local')
+
+  const limited = createRateLimiter(3)
+  assert.equal(limited('a', 2, 60_000, 1000), false)
+  assert.equal(limited('b', 2, 60_000, 1000), false)
+  assert.equal(limited('c', 2, 60_000, 1000), false)
+  assert.equal(limited('a', 2, 60_000, 1100), false)
+  // Adding bucket d evicts oldest-untouched bucket b, while bucket a keeps its count and blocks at max=2.
+  assert.equal(limited('d', 2, 60_000, 1200), false)
+  assert.equal(limited('a', 2, 60_000, 1300), true)
 })

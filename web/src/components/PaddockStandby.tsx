@@ -8,6 +8,8 @@ import {
   STANDBY_OPEN_EVENT,
   STANDBY_SCENES,
   formatStandbyElapsed,
+  isEditingFocused,
+  isMediaCurrentlyPlaying,
   nextStandbyScene,
   pickRandomStandbyScene,
   shouldAutoStandby,
@@ -17,11 +19,12 @@ import {
 } from '@/lib/standby'
 import { startStandbyField, type StandbyFieldController } from '@/lib/standby-field'
 
-interface PaddockStandbyProps {
+export interface PaddockStandbyProps {
   latestFlight?: StandbyFlightSummary
   latestNote?: StandbyNoteSummary
   initialTrackLabel?: string
   previewMode?: boolean
+  initialOpenScene?: StandbyScene | 'random'
 }
 
 interface ClockReadout {
@@ -48,25 +51,12 @@ function readClock(locale: string): ClockReadout {
   return { localTime, localDate, utcTime }
 }
 
-function isMediaCurrentlyPlaying(): boolean {
-  const media = document.querySelectorAll<HTMLMediaElement>('audio,video')
-  for (const el of media) {
-    if (!el.paused && !el.ended) return true
-  }
-  return false
-}
-
-function isEditingFocused(): boolean {
-  const active = document.activeElement as HTMLElement | null
-  if (!active) return false
-  return !!active.closest('input,textarea,select,[contenteditable="true"]')
-}
-
 export default function PaddockStandby({
   latestFlight,
   latestNote,
   initialTrackLabel = 'TRACK CLEAR',
   previewMode = false,
+  initialOpenScene,
 }: PaddockStandbyProps) {
   const t = useTranslator()
   const locale = useLocale()
@@ -99,6 +89,7 @@ export default function PaddockStandby({
   const closingRef = useRef(closing)
   const pathRef = useRef(pathname)
   const pointerOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const didInitRef = useRef(false)
 
   openRef.current = open
   closingRef.current = closing
@@ -242,6 +233,15 @@ export default function PaddockStandby({
     window.addEventListener(STANDBY_OPEN_EVENT, onManualOpen)
     return () => window.removeEventListener(STANDBY_OPEN_EVENT, onManualOpen)
   }, [clearIdleTimer, openStandby, previewMode])
+
+  useEffect(() => {
+    if (didInitRef.current) return
+    didInitRef.current = true
+    if (initialOpenScene && !previewMode) {
+      clearIdleTimer()
+      openStandby(initialOpenScene === 'random' ? undefined : initialOpenScene)
+    }
+  }, [clearIdleTimer, initialOpenScene, openStandby, previewMode])
 
   // Site-wide idle activity tracking
   useEffect(() => {

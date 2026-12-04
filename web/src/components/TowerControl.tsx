@@ -107,6 +107,17 @@ function formatClockCST(now: number): string {
   }).format(new Date(now))
 }
 
+export interface TowerControlProps {
+  latestFlight?: { id: number | string; number: string }
+  pitLane?: TowerBox[]
+  siteMeta?: TowerSiteMeta
+  isAdmin?: boolean
+  adminStats?: TowerAdminStats
+  adminLocaleCookie?: string
+  initialOpen?: boolean
+  initialToast?: string
+}
+
 export default function TowerControl({
   latestFlight,
   pitLane = [],
@@ -114,14 +125,9 @@ export default function TowerControl({
   isAdmin = false,
   adminStats,
   adminLocaleCookie = 'payload-lng',
-}: {
-  latestFlight?: { id: number | string; number: string }
-  pitLane?: TowerBox[]
-  siteMeta?: TowerSiteMeta
-  isAdmin?: boolean
-  adminStats?: TowerAdminStats
-  adminLocaleCookie?: string
-}) {
+  initialOpen = false,
+  initialToast,
+}: TowerControlProps) {
   const locale = useLocale()
   const t = useTranslator()
   const router = useRouter()
@@ -168,6 +174,7 @@ export default function TowerControl({
   const minimizingToDock = useRef(false)
   const savedDraft = useRef('')
   const sessionStartedAt = useRef(Date.now())
+  const didInit = useRef(false)
   const discoveredEggsRef = useRef<Set<string>>(new Set())
   const pendingStatsAfterLogin = useRef(false)
   const lightsStateRef = useRef<{
@@ -2467,6 +2474,17 @@ export default function TowerControl({
       clearAsyncShell()
     }
   }, [clearAsyncShell, close, show])
+
+  useEffect(() => {
+    if (didInit.current) return
+    didInit.current = true
+    if (initialOpen) show()
+    if (initialToast) {
+      setToast(initialToast)
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+      toastTimer.current = setTimeout(() => setToast(''), 3500)
+    }
+  }, [initialOpen, initialToast, show])
 
   useEffect(() => {
     if (!telemetry) return

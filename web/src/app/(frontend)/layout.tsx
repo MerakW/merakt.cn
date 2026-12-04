@@ -6,13 +6,12 @@ import LanguageControl from '@/components/LanguageControl'
 import SiteArrival from '@/components/SiteArrival'
 import { getLocale, getTranslator } from '@/lib/i18n/server'
 import FlightDeck from '@/components/FlightDeck'
-import TowerControl from '@/components/TowerControl'
+import TowerControlLoader from '@/components/TowerControlLoader'
 import { getPitLane } from '@/lib/pit-lane-server'
-import { getFlightPageData } from '@/lib/flights/page-data'
-import { isFlightPublic } from '@/lib/flights/public'
+import { getLayoutFlightSummary } from '@/lib/flights/page-data'
 import TeamRadio from '@/components/TeamRadio'
 import RaceControl from '@/components/RaceControl'
-import PaddockStandby from '@/components/PaddockStandby'
+import PaddockStandbyLoader from '@/components/PaddockStandbyLoader'
 import { getPayload } from 'payload'
 import { headers } from 'next/headers'
 import config from '@payload-config'
@@ -68,10 +67,11 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const payload = await getPayload({ config })
   const requestHeaders = await headers()
   const { user } = await payload.auth({ headers: requestHeaders }).catch(() => ({ user: null }))
-  const [settings, notes, pitLane, adminCounts] = await Promise.all([
+  const [settings, notes, pitLane, flightSummary, adminCounts] = await Promise.all([
     payload.findGlobal({ slug: 'site-settings', overrideAccess: false, depth: 0 }),
     payload.find({ collection:'notes',limit:1,sort:'-date',depth:0,overrideAccess:false }),
     getPitLane(payload),
+    getLayoutFlightSummary(),
     user
       ? Promise.all([
           payload.count({ collection: 'posts', overrideAccess: false, user }),
@@ -91,15 +91,13 @@ export default async function Layout({ children }: { children: React.ReactNode }
         pendingCheckins: adminCounts[4].totalDocs,
       }
     : undefined
-  const flightData = await getFlightPageData()
-  const completedFlights = flightData.flights.filter(f=>isFlightPublic(f)&&f.state==='completed')
-  const latestFlight = completedFlights.sort((a,b)=>b.date.localeCompare(a.date))[0]
+  const latestFlight = flightSummary.latest
   const latestNote = translatedNote(notes.docs[0], locale)
   const standbyFlight = latestFlight ? { number: latestFlight.flightNumber || '', from: latestFlight.from, to: latestFlight.to, date: latestFlight.date, aircraft: latestFlight.aircraftCode || latestFlight.aircraft || undefined } : undefined
   const standbyNote = latestNote ? { text: latestNote.text, date: latestNote.date } : undefined
   const commit = process.env.NEXT_PUBLIC_COMMIT_SHA || ''
   const towerSiteMeta = {
-    flightCount: completedFlights.length,
+    flightCount: flightSummary.count,
     commit: commit ? commit.slice(0,7).toUpperCase() : 'LOCAL',
     latestRoute: latestFlight ? `${latestFlight.from} -> ${latestFlight.to}` : undefined,
     latestFlightNumber: latestFlight?.flightNumber || undefined,
@@ -113,9 +111,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <header className="site-nav"><a className="brand" href="/" aria-label="@i18n:site.homeLabel@"><span className="brand-wings" aria-hidden="true">//</span><span className="brand-word">MERAK</span><span className="brand-caption">DIGITAL<br />PADDOCK</span></a><SiteNav /><div className="nav-tools"><RaceControl mode={settings.trackMode} forza={settings.forzaFerrari} /><ThemeControl /><LanguageControl adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} /></div></header>
     <FlightDeck />
     <main className="site-main" id="main" tabIndex={-1}>{children}</main>
-    <TowerControl latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} siteMeta={towerSiteMeta} isAdmin={Boolean(user)} adminStats={adminStats} adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} />
+    <TowerControlLoader latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} siteMeta={towerSiteMeta} isAdmin={Boolean(user)} adminStats={adminStats} adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} />
     <TeamRadio note={latestNote} />
-    <PaddockStandby latestFlight={standbyFlight} latestNote={standbyNote} />
+    <PaddockStandbyLoader latestFlight={standbyFlight} latestNote={standbyNote} />
     <footer className="site-footer">
       <div className="footer-identity"><strong>MERAK.</strong><span>{"@i18n:site.motto@"}</span><a className="footer-revision" href="https://github.com/MerakW/merakt.cn"><span className="footer-repo"><img src={imageURL('/images/card/github.svg')} width="13" height="13" alt="" />GitHub</span><span className="footer-build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h6m8 0h6"/><circle cx="12" cy="12" r="4"/></svg>BUILD / {commit ? commit.slice(0,7).toUpperCase() : 'LOCAL'}</span></a></div>
       <div className="footer-links">
