@@ -4,9 +4,9 @@ import ArrowIcon from '@/components/ArrowIcon'
 import LoadingImage from '@/components/LoadingImage'
 import Localized, { useTranslator } from '@/components/Localized'
 import type { HeroSlide } from '@/lib/home-hero'
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type AnimationEvent, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 
-const AUTO_ADVANCE_MS = 6000
+export const HERO_AUTO_ADVANCE_MS = 4200
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
@@ -14,6 +14,8 @@ export default function CoverCarousel({ slides }: { slides: HeroSlide[] }) {
   const t = useTranslator()
   const [index, setIndex] = useState(0)
   const [cycle, setCycle] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [arrivalActive, setArrivalActive] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -26,31 +28,41 @@ export default function CoverCarousel({ slides }: { slides: HeroSlide[] }) {
   const activeIndex = count ? ((index % count) + count) % count : 0
   const active = slides[activeIndex]
   const multiple = count > 1
-  const paused = hovered || focused || hidden || dragging
+  const paused = hovered || focused || hidden || dragging || arrivalActive
 
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
     const syncMotion = () => setReducedMotion(media.matches)
     const syncVisibility = () => setHidden(document.visibilityState === 'hidden')
+    const syncArrival = () => {
+      const state = document.documentElement.dataset.merakArrival
+      setArrivalActive(state === 'pending' || state === 'playing')
+    }
     syncMotion()
     syncVisibility()
+    syncArrival()
+    setReady(true)
+    const arrivalObserver = new MutationObserver(syncArrival)
+    arrivalObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-merak-arrival'],
+    })
     media.addEventListener('change', syncMotion)
     document.addEventListener('visibilitychange', syncVisibility)
     return () => {
+      arrivalObserver.disconnect()
       media.removeEventListener('change', syncMotion)
       document.removeEventListener('visibilitychange', syncVisibility)
     }
   }, [])
 
-  useEffect(() => {
-    if (!multiple || paused || reducedMotion) return
-    const timer = window.setTimeout(() => {
-      setIndex(current => (current + 1) % count)
-    }, AUTO_ADVANCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [activeIndex, count, cycle, multiple, paused, reducedMotion])
-
   if (!active) return null
+
+  const onProgressEnd = (event: AnimationEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget || event.animationName !== 'cover-slide-progress') return
+    if (!multiple || reducedMotion) return
+    setIndex(current => (current + 1) % count)
+  }
 
   const goTo = (nextIndex: number) => {
     if (!multiple) return
@@ -107,10 +119,20 @@ export default function CoverCarousel({ slides }: { slides: HeroSlide[] }) {
         data-orientation={active.orientation}
         data-carousel={multiple ? 'true' : 'false'}
         data-paused={paused ? 'true' : 'false'}
-        style={{ '--cover-ratio': active.ratio } as CSSProperties}
+        data-ready={ready ? 'true' : 'false'}
+        style={
+          {
+            '--cover-ratio': active.ratio,
+            '--cover-slide-duration': `${HERO_AUTO_ADVANCE_MS}ms`,
+          } as CSSProperties
+        }
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        onFocusCapture={() => setFocused(true)}
+        onFocusCapture={event => {
+          if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) {
+            setFocused(true)
+          }
+        }}
         onBlurCapture={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
         }}
@@ -192,7 +214,7 @@ export default function CoverCarousel({ slides }: { slides: HeroSlide[] }) {
                       aria-label={t('ui.heroSlideNumber', [slideIndex + 1, count])}
                       onClick={() => goTo(slideIndex)}
                     >
-                      {isActive && <i key={`${activeIndex}-${cycle}`} />}
+                      {isActive && <i key={`${activeIndex}-${cycle}`} onAnimationEnd={onProgressEnd} />}
                     </button>
                   )
                 })}

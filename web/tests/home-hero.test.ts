@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import CoverCarousel from '../src/components/CoverCarousel'
+import CoverCarousel, { HERO_AUTO_ADVANCE_MS } from '../src/components/CoverCarousel'
 import { LocaleProvider } from '../src/components/Localized'
 import { resolveHeroFrame, selectHeroSlides } from '../src/lib/home-hero'
 import type { GalleryAlbum } from '../src/lib/gallery'
@@ -167,6 +167,7 @@ test('selectHeroSlides follows priority order, skips private/video media, locali
 })
 
 test('CoverCarousel renders single vs multi-slide portrait/landscape markup cleanly in zh-CN and en', () => {
+  assert.equal(HERO_AUTO_ADVANCE_MS, 4200)
   const singleHtml = renderToStaticMarkup(
     h(
       LocaleProvider,
@@ -191,7 +192,9 @@ test('CoverCarousel renders single vs multi-slide portrait/landscape markup clea
   )
   assert.match(singleHtml, /data-orientation="portrait"/)
   assert.match(singleHtml, /data-carousel="false"/)
+  assert.match(singleHtml, /data-ready="false"/)
   assert.match(singleHtml, /--cover-ratio:0\.75/)
+  assert.match(singleHtml, /--cover-slide-duration:4200ms/)
   assert.doesNotMatch(singleHtml, /cover-carousel-bar/)
   assert.doesNotMatch(singleHtml, /@i18n:/)
 
@@ -230,7 +233,9 @@ test('CoverCarousel renders single vs multi-slide portrait/landscape markup clea
   )
   assert.match(multiEnHtml, /data-orientation="landscape"/)
   assert.match(multiEnHtml, /data-carousel="true"/)
+  assert.match(multiEnHtml, /data-ready="false"/)
   assert.match(multiEnHtml, /--cover-ratio:1\.6/)
+  assert.match(multiEnHtml, /--cover-slide-duration:4200ms/)
   assert.match(multiEnHtml, /cover-carousel-bar/)
   assert.match(multiEnHtml, /01 \/ 02/)
   assert.match(multiEnHtml, /Show hero photo 1 of 2/)

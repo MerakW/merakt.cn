@@ -38,7 +38,7 @@
   display:flex; flex-direction:column-reverse; background:none; box-shadow:none;
   color:var(--cover-dim); z-index:2; animation:none;
   transform:translate3d(var(--depth-x,0px),var(--depth-y,0px),0);
-  transition:transform .16s ease-out,width .45s cubic-bezier(.22,1,.36,1),top .45s cubic-bezier(.22,1,.36,1),right .45s cubic-bezier(.22,1,.36,1),bottom .45s cubic-bezier(.22,1,.36,1);
+  transition:transform .16s ease-out,width .38s cubic-bezier(.22,1,.36,1),top .38s cubic-bezier(.22,1,.36,1),right .38s cubic-bezier(.22,1,.36,1),bottom .38s cubic-bezier(.22,1,.36,1);
 }
 .home-page .cover-photo[data-orientation=landscape] {
   top:clamp(136px,18%,210px); right:calc(var(--cover-gutter) + 2vw);
@@ -48,11 +48,11 @@
 .home-page .cover-photo-frame {
   position:relative; display:block; width:100%; aspect-ratio:var(--cover-ratio,3/4);
   border-radius:4px; overflow:hidden; background:#111827; touch-action:pan-y;
-  transition:aspect-ratio .45s cubic-bezier(.22,1,.36,1);
+  transition:aspect-ratio .38s cubic-bezier(.22,1,.36,1);
 }
 .home-page .cover-slide {
   position:absolute; inset:0; display:block; opacity:0; pointer-events:none; z-index:0;
-  transition:opacity .5s ease;
+  transition:opacity .38s ease;
 }
 .home-page .cover-slide[data-active=true] { opacity:1; pointer-events:auto; z-index:1; }
 .home-page .cover-photo img { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 50%; transition:transform .5s; }
@@ -76,9 +76,10 @@
 .home-page .cover-carousel-dot>i {
   position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; border-radius:999px;
   background:var(--cover-text); transform-origin:left;
-  animation:cover-slide-progress 6s linear forwards;
+  animation:cover-slide-progress var(--cover-slide-duration,4.2s) linear forwards;
 }
 .home-page .cover-photo[data-paused=true] .cover-carousel-dot>i { animation-play-state:paused; }
+.home-page .cover-photo[data-ready=false] .cover-carousel-dot>i { animation:none; transform:scaleX(0); }
 .home-page .cover-carousel-count { flex:none; font:10px/1 var(--mono); color:var(--cover-dim); letter-spacing:.06em; }
 .home-page .cover-carousel-nav { display:flex; align-items:center; gap:6px; flex:none; }
 .home-page .cover-carousel-nav button {
