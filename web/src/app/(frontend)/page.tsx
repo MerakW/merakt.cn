@@ -1,5 +1,6 @@
 import { translatedPost } from '@/lib/i18n/content'
-import { getLocale } from '@/lib/i18n/server'
+import { getLocale, translatedMetadata } from '@/lib/i18n/server'
+import Localized from '@/components/Localized'
 import ArrivalRadar from '@/components/ArrivalRadar'
 import Comms from '@/components/Comms'
 import TyreCompound from '@/components/TyreCompound'
@@ -24,6 +25,7 @@ import { airportMap } from '@/lib/flights/airports'
 import { getFlightPageData } from '@/lib/flights/page-data'
 
 export const dynamic = 'force-dynamic'
+export async function generateMetadata() { return translatedMetadata({ alternates: { canonical: '/' } }) }
 export default async function Home() {
   const payload = await getPayload({ config })
   const locale = await getLocale()
@@ -51,7 +53,7 @@ export default async function Home() {
   const ticker = ['HGH 30°N 120°E', "@i18n:ui.aviationF1Furry@", `${stats.count} FLIGHTS LOGGED`, `${Math.round(stats.totalKm).toLocaleString('en-US')} KM · EST.`, `${albums.length} FURSUIT FRIDAYS`, "@i18n:ui.alwaysMovingForward@", 'DIGITAL PADDOCK']
   const singleHeroId = heroSlides.length === 1 ? heroSlides[0]?.id : undefined
   const latestPhotos = albums.filter(a => !a.photos[0].video && (singleHeroId === undefined || a.photos[0].id !== singleHeroId)).slice(0, 12)
-  return <HomeMotion>
+  return <Localized><HomeMotion>
     <header className="paddock-cover">
       <SpeedTunnel />
       <div className="cover-coordinate"><span>MERAK / DIGITAL PADDOCK</span><span>HANGZHOU · 30° N / 120° E</span></div>
@@ -73,5 +75,5 @@ export default async function Home() {
     <section id="about" className="home-about home-about-full" aria-labelledby="home-about-heading"><div><p className="kicker">ABOUT MERAK</p><h2 id="home-about-heading">Merak，<br />{"@i18n:home.alsoKnownAs@"}</h2></div><div><p>{"@i18n:profile.originText@"}</p><p>{"@i18n:ui.whoCouldResistASkyFullOfMetal@"}<br />{"@i18n:ui.andF1LifeAsATifosiIsQuite@"}</p><Comms/></div><a className="about-identity" href="/merak"><img src={imageURL('/identity/merak-avatar.webp')} width="768" height="768" alt="@i18n:ui.meraksBlueAndWhiteFoxCharacter@" loading="lazy" /><span>HGH BASED / MERAK</span><strong>{"@i18n:ui.aLittleMoreAboutMe@ "}<ArrowIcon direction="up-right" /></strong></a></section>
 
 
-  </HomeMotion>
+  </HomeMotion></Localized>
 }

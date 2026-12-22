@@ -52,6 +52,7 @@ import {
   buildMetarLines,
   buildNeofetchLines,
   buildRadarFrame,
+  buildSearchResultLines,
   buildStatusLines,
   buildSudoHelpLines,
   buildTreeLines,
@@ -72,6 +73,7 @@ import {
   type TermTone,
   type TerminalAuthFlow,
   type TowerAdminStats,
+  type TowerSearchItem,
   type TowerSiteMeta,
 } from '@/lib/tower-shell'
 
@@ -216,6 +218,8 @@ export default function TowerControl({
     includeTaf: false,
   })
   const metarAbortRef = useRef<AbortController | null>(null)
+  const searchAbortRef = useRef<AbortController | null>(null)
+  const lastSearchResultsRef = useRef<TowerSearchItem[]>([])
   const radarInterval = useRef<ReturnType<typeof setInterval> | null>(null)
   const animInterval = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -278,6 +282,10 @@ export default function TowerControl({
     if (metarAbortRef.current) {
       metarAbortRef.current.abort()
       metarAbortRef.current = null
+    }
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort()
+      searchAbortRef.current = null
     }
     if (radarInterval.current) {
       clearInterval(radarInterval.current)
@@ -628,6 +636,73 @@ export default function TowerControl({
     [appendLines, fetchWeatherData, getRaceViewNow],
   )
 
+  const runSearchCommand = useCallback(
+    async (rawQuery: string) => {
+      const q = rawQuery.trim()
+      if (!q) {
+        setExitCode(2)
+        appendLines([
+          makeLine(
+            [
+              { text: 'search: ', tone: 'red', bold: true },
+              { text: 'missing keyword. Usage: search <keyword>', tone: 'muted' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+        return
+      }
+      searchAbortRef.current?.abort()
+      const controller = new AbortController()
+      searchAbortRef.current = controller
+      if (spinnerInterval.current) {
+        clearInterval(spinnerInterval.current)
+        spinnerInterval.current = null
+      }
+      if (!prefersReducedMotion()) {
+        let frame = 0
+        setSpinner({ frame: 0, label: `Searching "${q}"...` })
+        spinnerInterval.current = setInterval(() => {
+          frame = (frame + 1) % BRAILLE_FRAMES.length
+          setSpinner({ frame, label: `Searching "${q}"...` })
+        }, 60)
+      }
+      try {
+        const params = new URLSearchParams({ q, locale })
+        const res = await fetch(`/api/search?${params.toString()}`, { signal: controller.signal })
+        if (spinnerInterval.current) {
+          clearInterval(spinnerInterval.current)
+          spinnerInterval.current = null
+        }
+        setSpinner(null)
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = (await res.json()) as { query: string; results?: TowerSearchItem[] }
+        const results = data.results || []
+        lastSearchResultsRef.current = results
+        setExitCode(0)
+        appendLines(buildSearchResultLines(data.query || q, results))
+      } catch (err) {
+        if (spinnerInterval.current) {
+          clearInterval(spinnerInterval.current)
+          spinnerInterval.current = null
+        }
+        setSpinner(null)
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setExitCode(1)
+        appendLines([
+          makeLine(
+            [
+              { text: '[SEARCH] ', tone: 'red', bold: true },
+              { text: err instanceof Error ? err.message : 'Search failed', tone: 'muted' },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+      }
+    },
+    [appendLines, locale],
+  )
+
   const runMetarCommand = useCallback(
     async (rawArgs: string[]) => {
       const parsed = parseWeatherArgs(rawArgs)
@@ -883,6 +958,7 @@ export default function TowerControl({
       ['  pit --watch    ', 'Live 1s refreshing timing feed (Q / ^C exit)'],
       ['  metar [ICAO]   ', 'Live NOAA METAR (--watch auto 5m, --taf forecast)'],
       ['  atis [ICAO]    ', 'Airport ATIS / FAA D-ATIS (defaults to ZSHC)'],
+      ['  search <query> ', 'Search posts, flights, Fursuit Friday & trips'],
       ['  radar          ', 'ASCII paddock apron radar sweep'],
       ['  ls / tree / cd ', 'Browse site routes (ls -a, tree -a, cat .secret)'],
       ['  box [TLA]      ', 'Trigger Pit Stop timer or box a friend garage'],
@@ -1018,6 +1094,20 @@ export default function TowerControl({
       label: 'List Virtual Site Directory',
       hint: '@i18n:terminal.lsHint@',
       run: () => buildLsLines(false),
+    },
+    {
+      id: 'search',
+      label: 'Search Site Content',
+      hint: '@i18n:terminal.searchHint@',
+      run: () => [
+        makeLine(
+          [
+            { text: '[SEARCH] ', tone: 'cyan', bold: true },
+            { text: 'Usage: search <keyword> (e.g. search HGH, search A350, find f1)', tone: 'muted' },
+          ],
+          { noTranslate: true },
+        ),
+      ],
     },
     {
       id: 'radio',
@@ -1884,6 +1974,39 @@ export default function TowerControl({
 
     if (cmd === 'atis') {
       void runAtisCommand(args)
+      return
+    }
+
+    if (cmd === 'search' || cmd === 'find') {
+      void runSearchCommand(rest)
+      return
+    }
+
+    if (cmd === 'open') {
+      const idx = Number.parseInt(args[0] || '', 10)
+      const hit = Number.isInteger(idx) && idx >= 1 ? lastSearchResultsRef.current[idx - 1] : undefined
+      if (hit) {
+        setExitCode(0)
+        router.push(hit.href)
+        close()
+      } else {
+        setExitCode(1)
+        triggerShake()
+        appendLines([
+          makeLine(
+            [
+              { text: 'open: ', tone: 'red', bold: true },
+              {
+                text: lastSearchResultsRef.current.length
+                  ? `invalid index '${args[0] || ''}'. Choose 1–${lastSearchResultsRef.current.length}.`
+                  : "no active search results. Run 'search <keyword>' first.",
+                tone: 'muted',
+              },
+            ],
+            { noTranslate: true },
+          ),
+        ])
+      }
       return
     }
 
@@ -2798,6 +2921,31 @@ export default function TowerControl({
       )
     }
 
+    if (line.href) {
+      return (
+        <button
+          type="button"
+          className={`${cls} is-link`}
+          data-i18n={line.noTranslate ? 'off' : undefined}
+          key={line.id || index}
+          onClick={() => {
+            router.push(line.href!)
+            close()
+          }}
+        >
+          {line.spans.map((span, sIdx) => (
+            <span
+              key={sIdx}
+              data-tone={span.tone || 'default'}
+              data-bold={span.bold ? 'true' : undefined}
+            >
+              {span.text}
+            </span>
+          ))}
+        </button>
+      )
+    }
+
     return (
       <div
         className={cls}
@@ -3420,9 +3568,21 @@ export default function TowerControl({
                     <span className="tower-dock-note">Press Tab / → to complete, Enter to run</span>
                   </>
                 ) : (
-                  <span className="tower-dock-note">
-                    Press Enter to execute · type &apos;help&apos; for command index
-                  </span>
+                  <>
+                    <button
+                      type="button"
+                      className="tower-chip"
+                      onClick={() => {
+                        runRawInput(`search ${query.trim()}`)
+                        input.current?.focus()
+                      }}
+                    >
+                      SEARCH SITE → &quot;{query.trim()}&quot;
+                    </button>
+                    <span className="tower-dock-note">
+                      Press Enter to execute · type &apos;help&apos; for command index
+                    </span>
+                  </>
                 )
               ) : (
                 <>

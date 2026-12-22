@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { CollectionConfig, CollectionBeforeValidateHook } from 'payload'
 import { adminOnly, editingAccess } from '@/lib/access'
 import { creditsOf, personKey } from '@/lib/gallery'
+import { invalidateSiteCache } from '@/lib/server-cache'
 
 export function profileURL(value: unknown) {
   if (value == null || value === '') return true
@@ -15,7 +16,7 @@ export const Photographers: CollectionConfig = {
   hooks: { beforeDelete: [async ({ req, id }) => {
     const result = await req.payload.find({ collection: 'albums', req, depth: 0, limit: 1, where: { or: [{ photographers: { contains: id } }, { 'photos.photographers': { contains: id } }] } })
     if (result.totalDocs) throw new Error('这位摄影师仍被相册引用，不能删除。')
-  }] },
+  }], afterChange: [() => { invalidateSiteCache('site:') }], afterDelete: [() => { invalidateSiteCache('site:') }] },
   fields: [
     { name: 'name', label: { zh: '姓名', en: 'Name' }, type: 'text', required: true },
     { name: 'isSelf', label: { zh: '本人', en: 'Self' }, type: 'checkbox', defaultValue: false },

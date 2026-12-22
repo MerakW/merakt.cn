@@ -6,6 +6,11 @@ import { adminOnly, editingAccess, publishedOnly, visiblePublished } from '@/lib
 import { maintenanceExpired } from '@/lib/maintenance-time'
 import { visibilityFields } from './Flights'
 import { isSecureAuthCookie } from '@/lib/security-config'
+import { invalidateSiteCache } from '@/lib/server-cache'
+
+const clearCacheAfterChange = () => { invalidateSiteCache('site:') }
+const clearCacheAfterDelete = () => { invalidateSiteCache('site:') }
+const cacheHooks = { afterChange: [clearCacheAfterChange], afterDelete: [clearCacheAfterDelete] }
 
 const slugField: Field = { name: 'slug', label: "ui.urlSlug", type: 'text', required: true, unique: true, validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) || '使用小写字母、数字和连字符。' }
 const compoundField: Field = { name: 'compound', label: "ui.tyreCompound", type: 'select', options: [{ label: "ui.automaticByTextLength", value: 'auto' }, { label: "ui.sSoftQuickThoughts", value: 'S' }, { label: "ui.mMediumEveryday", value: 'M' }, { label: "ui.hHardLongRead", value: 'H' }, { label: "ui.iIntermediateMood", value: 'I' }], defaultValue: 'auto' }
@@ -25,7 +30,7 @@ export const Users: CollectionConfig = {
 
 export const Trips: CollectionConfig = {
   slug: 'trips', labels: { singular: "ui.trips", plural: "ui.trips" }, admin: { group: "nav.flights", useAsTitle: 'title' },
-  access: { ...editingAccess, read: visiblePublished }, versions,
+  access: { ...editingAccess, read: visiblePublished }, versions, hooks: cacheHooks,
   fields: [
     { name: 'title', label: "ui.tripTitle", type: 'text', required: true }, slugField,
     { name: 'description', label: "ui.shortDescription", type: 'textarea' },
@@ -37,7 +42,7 @@ export const Trips: CollectionConfig = {
 export const Albums: CollectionConfig = {
   slug: 'albums', labels: { singular: "ui.albums", plural: "ui.fursuitFridayAlbums" }, admin: { group: "ui.content", useAsTitle: 'title' },
   access: { ...editingAccess, read: publishedOnly }, versions,
-  hooks: { beforeValidate: [photographerLinks] },
+  hooks: { beforeValidate: [photographerLinks], ...cacheHooks },
   endpoints: [{ path: '/saved-values', method: 'get', handler: savedValueOptions('albums', albumSavedFields) }],
   fields: [
     translationField,
@@ -63,7 +68,7 @@ export const Albums: CollectionConfig = {
 
 export const Posts: CollectionConfig = {
   slug: 'posts', labels: { singular: "ui.article", plural: "ui.blog" }, admin: { group: "ui.content", useAsTitle: 'title', defaultColumns: ['title', 'date', '_status'] },
-  access: { ...editingAccess, read: publishedOnly }, versions,
+  access: { ...editingAccess, read: publishedOnly }, versions, hooks: cacheHooks,
   fields: [
     translationField,
     { name: 'title', label: "ui.title", type: 'text', required: true }, slugField,
@@ -81,7 +86,7 @@ export const Posts: CollectionConfig = {
 
 export const Notes: CollectionConfig = {
   slug: 'notes', labels: { singular: "ui.statusUpdate", plural: "ui.recentUpdates" }, admin: { group: "ui.content", useAsTitle: 'text', defaultColumns: ['text', 'date', '_status'], description: "ui.theLatestPublishedUpdateAppearsInTeamRadio" },
-  access: { ...editingAccess, read: publishedOnly }, versions,
+  access: { ...editingAccess, read: publishedOnly }, versions, hooks: cacheHooks,
   fields: [
     translationField,
     { name: 'text', label: "ui.statusText", type: 'textarea', required: true, admin: { description: "ui.homePageStatusTextUsedAsTheDrivers" } },
@@ -100,7 +105,7 @@ export const Notes: CollectionConfig = {
 
 export const Events: CollectionConfig = {
   slug: 'events', labels: { singular: "ui.events", plural: "ui.eventsCalendar" }, admin: { group: "ui.content", useAsTitle: 'title' },
-  access: { ...editingAccess, read: publishedOnly }, versions,
+  access: { ...editingAccess, read: publishedOnly }, versions, hooks: cacheHooks,
   fields: [
     { name: 'title', label: "ui.eventTitle", type: 'text', required: true }, slugField,
     { name: 'start', label: "ui.startTime", type: 'date', required: true, admin: { date: { pickerAppearance: 'dayAndTime' } } },
@@ -129,7 +134,7 @@ export const SiteSettings: GlobalConfig = {
       return { ...doc, trackMode: updated.trackMode, maintenanceStartedAt: null, maintenanceExpectedExit: null, updatedAt: updated.updatedAt }
     }
     return doc
-  }] },
+  }], afterChange: [() => { invalidateSiteCache('site:') }] },
   fields: [
     { name: 'trackMode', label: "ui.trackStatus", type: 'select', defaultValue: 'auto', options: [{ label: "ui.automaticRaceWeekend", value: 'auto' }, { label: "ui.trackClear", value: 'clear' }, { label: "ui.safetyCar", value: 'sc' }, { label: "ui.vscEndingUpdating", value: 'vsc' }, { label: "ui.inPitMaintenance", value: 'pit' }] },
     { name: 'maintenanceExpectedExit', label: 'admin.maintenance.expectedExit', type: 'date', admin: { description: 'admin.maintenance.help', condition: data => data.trackMode === 'pit', date: { pickerAppearance: 'dayAndTime' } } },

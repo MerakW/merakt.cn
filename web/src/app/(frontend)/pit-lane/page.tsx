@@ -5,7 +5,7 @@ import PitLane from '@/components/PitLane/PitLane'
 import { getMetar, getPitLane } from '@/lib/pit-lane-server'
 
 export const dynamic = 'force-dynamic'
-export async function generateMetadata() { return translatedMetadata({ title: "@i18n:nav.pitLane@", description: "@i18n:pitLane.lede@" }) }
+export async function generateMetadata() { return translatedMetadata({ title: "@i18n:nav.pitLane@", description: "@i18n:pitLane.lede@", alternates: { canonical: '/pit-lane' } }) }
 
 export default async function PitLanePage() {
   const payload = await getPayload({ config })

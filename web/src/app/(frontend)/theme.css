@@ -65,7 +65,8 @@ html[data-theme=dark] :is(.print-footer,.pass-tear>span,.base-shortcuts button){
 html[data-theme=dark] .photo-count{background:#162234e8}
 html[data-theme=dark] .cover-photo{color:#132441}
 html[data-theme=dark] .pass-flight-line{background:var(--paper)}
-html[data-theme=dark] :is(.issue-pass,.checkin-form button,.manage-login,.map-airport-tabs button[aria-pressed=true]){color:#101d36}
+html[data-theme=dark] :is(.issue-pass,.checkin-form button,.manage-login,.map-airport-tabs button[aria-pressed=true],.journal-filter-chip[aria-pressed=true]){color:#101d36}
+html[data-theme=dark] .journal-filter-chip[aria-pressed=true] small,html[data-theme=dark] .journal-filter-tyre[aria-pressed=true] .journal-chip-ring{color:#101d36}
 html[data-theme=dark] .waiting-room .checkin-form{box-shadow:8px 8px 0 #172338}
 html[data-theme=dark] .received-stamp{color:#98bedf;border-color:#98bedf}
 html[data-theme=dark] :is(input,textarea,select){caret-color:var(--ink)}

@@ -207,3 +207,119 @@ html:is([data-track=sc],[data-track=vsc],[data-track=pit],[data-track=race],[dat
 .tyre-compound small,.compound-legend>p,.telemetry-grid article>small{font-size:12px;line-height:1.75}
 .compound-legend summary,.pass-mode button,.telemetry-grid article>p:not(.telemetry-label){font-size:12px;line-height:1.75}
 .heartbeat-axis,.pit-heading-meta,.radio-message footer,.pit-links,.paddock-pass>footer small{font-size:12px;line-height:1.7}
+
+/* Trips dossier pages */
+body:has(.trip-detail-page){overflow-x:clip}
+.trips-page{padding:52px 0 96px}
+.trips-heading{padding-bottom:44px;border-bottom:2px solid var(--ink)}
+.trips-heading-row{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;flex-wrap:wrap}
+.trips-heading h1{font:600 clamp(56px,8.6vw,122px)/.9 var(--display);letter-spacing:-.025em;margin:14px 0 0}
+.trips-heading h1 em{color:var(--blue);font-style:normal}
+.trips-heading p{max-width:42ch;margin:0;color:var(--muted);font-size:14px;line-height:1.85}
+.trips-spreads{display:grid;gap:64px;margin-top:48px}
+.trip-spread{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.95fr);gap:44px;align-items:center;padding-bottom:56px;border-bottom:1px solid var(--line)}
+.trip-spread[data-reverse=true] .trip-spread-media{order:2}
+.trip-spread[data-reverse=true] .trip-spread-body{order:1}
+.trip-spread-media{position:relative;width:100%;min-width:0;aspect-ratio:16/10;overflow:hidden;background:#081529}
+.trip-spread-media img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.trip-spread:hover .trip-spread-media img{transform:scale(1.03)}
+.trip-spread-placeholder{width:100%;height:100%;display:grid;place-items:center;font:11px var(--mono);color:#78cbfa;letter-spacing:.14em}
+.trip-spread-telemetry{position:absolute;left:18px;bottom:18px;display:flex;align-items:center;gap:12px;padding:7px 12px;background:#071122d9;color:#eef4fc;font:11px var(--mono);letter-spacing:.05em}
+.trip-spread-telemetry b{color:#78cbfa;font-weight:600}
+.trip-spread-body{min-width:0;display:grid;gap:14px;align-content:center}
+.trip-spread-route{margin:0;font:600 18px/1 var(--mono);letter-spacing:.06em;color:var(--blue)}
+.trip-spread-body h2{margin:0;font:600 clamp(28px,3.4vw,44px)/1.12 var(--display);letter-spacing:-.015em;text-wrap:balance}
+.trip-spread-desc{margin:0;font-size:15px;line-height:1.8;color:var(--muted);max-width:46ch}
+.trip-spread-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:16px 24px;margin:10px 0 0;padding-top:18px;border-top:1px solid var(--line)}
+.trip-spread-stats dt{font:10px var(--mono);letter-spacing:.06em;color:var(--muted)}
+.trip-spread-stats dd{margin:5px 0 0;font:600 26px/1 var(--display)}
+.trip-spread-stats small{font:11px var(--mono);color:var(--muted)}
+.trip-spread-cta{display:inline-flex;align-items:center;gap:10px;margin-top:8px;font:13px var(--mono);color:var(--blue)}
+.trip-spread-cta svg{transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.trip-spread:hover .trip-spread-cta svg{transform:translateX(5px)}
+.trips-empty{margin-top:48px;padding:40px 0;border-bottom:1px solid var(--line)}
+.trips-empty-links{display:flex;gap:24px;flex-wrap:wrap;margin-top:20px}
+
+.trip-detail-page{padding-bottom:84px}
+.trip-hero{margin-inline:calc(50% - 50vw);background:#071122;color:#eef4fc;padding:40px clamp(24px,4vw,64px) 56px}
+.trip-hero-inner{max-width:1344px;margin:0 auto}
+.trip-hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:28px;border-bottom:1px solid #ffffff1c}
+.trip-hero-back{font:12px var(--mono);color:#b7d1ee;transition:color .18s}
+.trip-hero-back:hover{color:#fff}
+.trip-hero-kicker{font:10px var(--mono);letter-spacing:.12em;color:#8fa8c7}
+.trip-hero-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:44px;align-items:center;padding-top:36px}
+.trip-hero-grid>*{min-width:0}
+.trip-hero-route{margin:0 0 12px;font:600 18px/1 var(--mono);letter-spacing:.08em;color:#78cbfa}
+.trip-hero-copy h1{margin:0;font:600 clamp(34px,4.6vw,64px)/1.08 var(--display);letter-spacing:-.02em;color:#fff;text-wrap:balance}
+.trip-hero-lead{margin:20px 0 0;max-width:48ch;font-size:15px;line-height:1.85;color:#bfd1e6}
+.trip-hero-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:18px 24px;margin:32px 0 0;padding-top:22px;border-top:1px solid #ffffff1f}
+.trip-hero-metrics dt{font:10px var(--mono);letter-spacing:.08em;color:#8fa8c7}
+.trip-hero-metrics dd{margin:6px 0 0;font:600 32px/1 var(--display);color:#fff}
+.trip-hero-metrics small{font:12px var(--mono);color:#78cbfa}
+.trip-hero-cover{margin:0;width:100%;min-width:0;aspect-ratio:16/10;overflow:hidden;background:#0c1c36}
+.trip-hero-cover img{width:100%;height:100%;object-fit:cover;display:block}
+
+.trip-section{padding:56px 0 0}
+.trip-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.trip-section-head h2{margin:0;font:600 clamp(26px,3vw,36px)/1.08 var(--display)}
+.trip-atlas-band{margin-bottom:24px;background:#e9f0ff;overflow:hidden}
+html[data-theme=dark] .trip-atlas-band{background:#132136}
+.trip-itinerary{margin:0;padding:0;list-style:none;border-top:2px solid var(--ink)}
+.trip-flight-strip{position:relative;display:grid;grid-template-columns:108px minmax(120px,auto) 1fr auto 24px;gap:18px;align-items:center;padding:20px 16px;border-bottom:1px solid var(--line);transition:background .2s,padding-left .2s}
+.trip-flight-strip::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--blue);transform:scaleY(0);transform-origin:top;transition:transform .25s}
+.trip-flight-strip:hover{background:color-mix(in srgb,var(--blue) 7%,transparent);padding-left:22px}
+.trip-flight-strip:hover::before{transform:scaleY(1)}
+.trip-flight-strip time{font:12px var(--mono);color:var(--muted)}
+.trip-flight-pair{font:500 28px/1 var(--display);letter-spacing:.01em}
+.trip-flight-craft{font:12px var(--mono);color:var(--muted)}
+.trip-flight-go{color:var(--blue);transition:transform .2s}
+.trip-flight-strip:hover .trip-flight-go{transform:translateX(4px)}
+
+.trip-sheet-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:28px 20px}
+.trip-sheet-item{grid-column:span 4;min-width:0;display:grid;gap:10px;align-content:start}
+.trip-sheet-grid[data-count="2"] .trip-sheet-item{grid-column:span 5}
+.trip-sheet-grid[data-count="2"] .trip-sheet-item.is-lead{grid-column:span 7}
+.trip-sheet-grid[data-count="2"] .trip-sheet-item:not(.is-lead) .trip-album-media{aspect-ratio:10/9}
+.trip-sheet-grid[data-count="3"] .trip-sheet-item.is-lead{grid-column:span 7;grid-row:span 2;grid-template-rows:1fr auto;align-content:stretch}
+.trip-sheet-grid[data-count="3"] .trip-sheet-item.is-lead .trip-album-media{height:100%;aspect-ratio:auto;min-height:360px}
+.trip-sheet-grid[data-count="3"] .trip-sheet-item:not(.is-lead){grid-column:span 5}
+.trip-sheet-grid[data-count="3"] .trip-sheet-item:not(.is-lead) .trip-album-media{aspect-ratio:16/10}
+.trip-sheet-grid:not([data-count="2"]):not([data-count="3"]) .trip-sheet-item.is-lead{grid-column:span 6}
+.trip-album-media{width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--paper)}
+.trip-sheet-item.is-lead .trip-album-media{aspect-ratio:16/10}
+.trip-album-media img{width:100%;height:100%;object-fit:cover;object-position:50% 25%;display:block;transition:transform .55s cubic-bezier(.22,1,.36,1)}
+.trip-sheet-item:hover .trip-album-media img{transform:scale(1.03)}
+.trip-album-video{width:100%;height:100%;display:grid;place-items:center;font:12px var(--mono);color:var(--muted)}
+.trip-sheet-caption{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-top:2px}
+.trip-sheet-caption time{font:11px var(--mono);color:var(--muted);flex:none}
+.trip-sheet-caption strong{font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.trip-ledger{border-top:2px solid var(--ink)}
+.trip-ledger-row{position:relative;display:grid;grid-template-columns:110px 1fr auto;gap:20px;align-items:center;padding:24px 16px;border-bottom:1px solid var(--line);transition:background .2s,padding-left .2s}
+.trip-ledger-row::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--blue);transform:scaleY(0);transform-origin:top;transition:transform .25s}
+.trip-ledger-row:hover{background:color-mix(in srgb,var(--blue) 7%,transparent);padding-left:22px}
+.trip-ledger-row:hover::before{transform:scaleY(1)}
+.trip-ledger-row time{font:12px var(--mono);color:var(--muted)}
+.trip-ledger-row strong{font:500 30px/1.15 var(--display)}
+.trip-ledger-row p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.trip-ledger-row span{font:12px var(--mono);color:var(--blue)}
+
+@media(max-width:900px){
+  .trip-spread,.trip-hero-grid{grid-template-columns:1fr;gap:26px}
+  .trip-spread[data-reverse=true] .trip-spread-media{order:0}
+  .trip-spread[data-reverse=true] .trip-spread-body{order:0}
+  .trip-flight-strip{grid-template-columns:1fr auto;gap:8px 12px;padding:16px 8px}
+  .trip-flight-carrier{grid-column:1}
+  .trip-flight-pair{grid-column:1;font-size:24px}
+  .trip-flight-craft{grid-column:1}
+  .trip-flight-go{grid-column:2;grid-row:1 / span 4}
+  .trip-sheet-grid,.trip-sheet-grid[data-count] .trip-sheet-item,.trip-sheet-grid[data-count] .trip-sheet-item.is-lead{grid-template-columns:1fr;grid-column:1 / -1;grid-row:auto}
+  .trip-sheet-item.is-lead .trip-album-media,.trip-sheet-grid[data-count="3"] .trip-sheet-item.is-lead .trip-album-media{aspect-ratio:4/3;height:auto;min-height:0}
+  .trip-ledger-row{grid-template-columns:1fr;gap:8px;padding:18px 8px}
+}
+html[data-theme=dark] .reader-bar,html[data-theme=dark] .site-nav:has(.reader-bar)::before{background:color-mix(in srgb,var(--canvas) 92%,transparent)}
+body:has(:is(.trips-page,.trip-detail-page,.journal-index,.journal-post,.profile-page)) .radio-dock{top:auto;bottom:calc(20px + env(safe-area-inset-bottom));right:20px}
+body:has(:is(.trips-page,.trip-detail-page,.journal-index,.journal-post,.profile-page)) .radio-dock .radio-popup{top:auto;bottom:calc(100% + 12px);right:0;translate:none}
+@media(prefers-reduced-motion:reduce){
+  .trip-spread-media img,.trip-album-media img,.trip-spread-cta svg,.trip-flight-strip,.trip-flight-strip::before,.trip-ledger-row,.trip-ledger-row::before{transition:none;transform:none}
+}

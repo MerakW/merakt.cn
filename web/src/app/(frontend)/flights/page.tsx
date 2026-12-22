@@ -5,7 +5,7 @@ import { airportMap } from '@/lib/flights/airports'
 import { publicFlight, selectFeaturedFlight } from '@/lib/flights/public'
 
 export const dynamic = 'force-dynamic'
-export async function generateMetadata() { return translatedMetadata({ title: "@i18n:flights.title@" }) }
+export async function generateMetadata() { return translatedMetadata({ title: "@i18n:flights.title@", alternates: { canonical: '/flights' } }) }
 
 export default async function FlightsPage() {
   const { flights, preview } = await getFlightPageData()

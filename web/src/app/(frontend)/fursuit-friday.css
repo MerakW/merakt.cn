@@ -161,4 +161,21 @@ html[data-theme=dark] .ff-page{--ff-field:#070d18; --ff-tone:#1d2a3e}
 
 /* Team radio waits in the top-right corner here, above FRIDAY where the pinned run keeps the ground empty, instead of over the camera settings. */
 body:has(.ff-page) .radio-dock{top:calc(var(--site-nav-height,76px) + 20px);bottom:auto}
-@media(max-width:900px){body:has(.ff-page) .radio-dock{top:calc(var(--site-nav-height,109px) + 16px);right:12px}}
+@media(max-width:900px){body:has(.ff-page) .radio-dock{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));right:12px}body:has(.ff-page) .radio-dock .radio-popup{top:auto;bottom:calc(100% + 10px);right:0;translate:none}}
+
+.ff-filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:10px;padding-top:14px;border-top:1px solid var(--line)}
+.ff-filter-mediums{display:inline-flex;gap:14px;border:0;padding:0;background:none}
+.ff-filter-pill{border:0;border-bottom:2px solid transparent;background:transparent;padding:4px 0;border-radius:0;font:12px var(--mono);color:var(--muted);transition:color .18s,border-color .18s}
+.ff-filter-pill:hover{color:var(--ink)}
+.ff-filter-pill[aria-pressed=true]{background:none;border-bottom-color:var(--blue);color:var(--blue);font-weight:600}
+.ff-filter-select{display:inline-flex;align-items:center;gap:10px;font:12px var(--mono);color:var(--muted)}
+.ff-filter-select select{border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);border-radius:0;padding:5px 6px 5px 0;font:12px var(--mono)}
+.ff-filter-select select:focus-visible{border-bottom-color:var(--blue)}
+.ff-filter-clear{border:0;border-bottom:1px solid color-mix(in srgb,var(--blue) 50%,transparent);background:transparent;padding:4px 0;border-radius:0;font:12px var(--mono);color:var(--blue)}
+.ff-filter-empty{display:grid;gap:14px;justify-items:start;padding:28px 0;color:var(--muted)}
+.ff-thanks-person{display:inline-flex;align-items:baseline;gap:8px}
+.ff-thanks-filter{border:0;padding:0;background:none;text-align:left;cursor:pointer}
+.ff-thanks-filter:hover{text-decoration:underline;text-underline-offset:4px}
+.ff-thanks-ext{font-size:12px;color:var(--ff-glow);opacity:.78}
+.ff-thanks-ext:hover{opacity:1}
+html[data-theme=dark] .ff-filter-pill[aria-pressed=true]{color:var(--blue)}

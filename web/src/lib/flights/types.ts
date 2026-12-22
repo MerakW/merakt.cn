@@ -38,6 +38,7 @@ export interface FlightRecord {
   aircraft?: string
   aircraftCode?: string
   registration?: string
+  trip?: number | null
   note?: string
   // Never serialize this field through public endpoints or public components.
   privateDetails?: {

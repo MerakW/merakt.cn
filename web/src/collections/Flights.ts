@@ -8,6 +8,7 @@ import { localToUTC, validDate, validateActualTimes } from '@/lib/flights/time'
 import { importFlights } from '@/lib/flights/import-endpoint'
 import { backfillFlights } from '@/lib/flights/backfill-endpoint'
 import { providerQueryEndpoint } from '@/lib/flights/provider-query-endpoint'
+import { invalidateSiteCache } from '@/lib/server-cache'
 
 export const visibilityFields: Field[] = [
   { name: 'visibility', label: "ui.visibility", type: 'select', defaultValue: 'private', required: true, options: [
@@ -65,7 +66,7 @@ export const Flights: CollectionConfig = {
       return { ...publicFlight({ ...doc, hideSchedule: true, state: 'planned' } as FlightRecord), hideSchedule: true, visibility: doc.visibility, _status: doc._status }
     }
     return doc
-  }] },
+  }], afterChange: [() => { invalidateSiteCache('site:') }], afterDelete: [() => { invalidateSiteCache('site:') }] },
   fields: [
     { name: 'importReview', type: 'ui', label: "ui.importReview", admin: { components: {
       Field: './components/admin/FlightImportReview#FlightImportReview',

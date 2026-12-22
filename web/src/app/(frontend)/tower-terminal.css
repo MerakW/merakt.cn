@@ -1010,6 +1010,25 @@ html[data-cockpit=flight] .tower-launch kbd{
   .tower-dock-status{display:none}
 }
 
+.tower-log-line.is-link{
+  display:block;
+  width:100%;
+  text-align:left;
+  border:0;
+  background:transparent;
+  font:inherit;
+  color:inherit;
+  padding:2px 6px;
+  margin-inline:-6px;
+  border-radius:3px;
+  cursor:pointer;
+}
+.tower-log-line.is-link:hover,.tower-log-line.is-link:focus-visible{
+  background:var(--term-surface-hi);
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+
 @media(prefers-reduced-motion:reduce){
   .tower-launch,
   .tower-dialog,

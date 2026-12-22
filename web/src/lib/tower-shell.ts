@@ -33,6 +33,7 @@ export type TermLine = {
   spans: TermSpan[]
   kind?: 'ascii' | 'boot' | 'cmd' | 'table' | 'default' | 'swatch'
   noTranslate?: boolean
+  href?: string
 }
 
 export const SHELL_HOST = 'paddock'
@@ -1363,6 +1364,11 @@ const MAN_PAGES: Record<string, { synopsis: string; description: string; notes: 
     description: 'Set aviation transponder code on 1090 MHz (special codes: 7700, 7600, 7500, 0051).',
     notes: 'Part of the paddock Easter egg telemetry set.',
   },
+  search: {
+    synopsis: 'search <keyword>  (alias: find <keyword>)',
+    description: 'Search public blog posts, flights, Fursuit Friday albums, and trip dossiers.',
+    notes: 'Click any returned line or run `open <number>` to navigate directly.',
+  },
 }
 
 export function buildManLines(topic?: string): TermLine[] {
@@ -1592,6 +1598,69 @@ const COMMON_WEATHER_STATIONS = [
   'KLAX',
   'EGLL',
 ] as const
+
+export type TowerSearchItem = {
+  kind: 'post' | 'flight' | 'album' | 'trip'
+  title: string
+  subtitle?: string
+  meta?: string
+  href: string
+}
+
+const SEARCH_BADGE: Record<TowerSearchItem['kind'], { label: string; tone: TermTone }> = {
+  post: { label: '[BLOG]  ', tone: 'green' },
+  flight: { label: '[FLIGHT]', tone: 'cyan' },
+  album: { label: '[ALBUM] ', tone: 'purple' },
+  trip: { label: '[TRIP]  ', tone: 'amber' },
+}
+
+export function buildSearchResultLines(query: string, results: TowerSearchItem[]): TermLine[] {
+  if (!results.length) {
+    return [
+      makeLine(
+        [
+          { text: '[SEARCH] ', tone: 'amber', bold: true },
+          { text: `No public matches for "${query}".`, tone: 'muted' },
+        ],
+        { noTranslate: true },
+      ),
+    ]
+  }
+
+  const lines: TermLine[] = [
+    makeLine(
+      [
+        { text: `SITE SEARCH // "${query}" `, tone: 'cyan', bold: true },
+        { text: `(${results.length} ${results.length === 1 ? 'match' : 'matches'})`, tone: 'muted' },
+      ],
+      { noTranslate: true },
+    ),
+  ]
+
+  results.forEach((item, index) => {
+    const badge = SEARCH_BADGE[item.kind]
+    const num = String(index + 1).padStart(2, ' ')
+    const spans: TermSpan[] = [
+      { text: `${num}. `, tone: 'dim' },
+      { text: `${badge.label} `, tone: badge.tone, bold: true },
+      { text: item.title, tone: 'default', bold: true },
+    ]
+    if (item.meta) spans.push({ text: `  (${item.meta})`, tone: 'muted' })
+    lines.push({
+      ...makeLine(spans, { kind: 'table', noTranslate: true }),
+      href: item.href,
+    })
+  })
+
+  lines.push(
+    makeLine(
+      [{ text: "Tip: click any match above or run 'open <n>' to jump.", tone: 'dim' }],
+      { noTranslate: true },
+    ),
+  )
+
+  return lines
+}
 
 export function getAutocomplete(
   query: string,

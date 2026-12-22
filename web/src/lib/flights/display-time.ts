@@ -14,10 +14,10 @@ export function flightTime(f: ReturnType<typeof publicFlight>, side: 'departure'
     try {
       const actualZone = side === 'arrival' && f.divertedTo ? airportMap.get(f.divertedTo)?.timeZone || zone : zone
       const local = Temporal.Instant.from(actual).toZonedDateTimeISO(actualZone).toPlainDateTime().toString({smallestUnit:'minute'})
-      return {label: gate ? `实际${verb}` : side === 'departure' ? '实际起飞' : '实际接地', local, clock: local.slice(11,16), timeZone: actualZone}
+      return {label: gate ? `实际${verb}` : side === 'departure' ? '实际起飞' : '实际接地', local, clock: local.slice(11,16), timeZone: actualZone, isActualGate: Boolean(gate)}
     } catch { /* Invalid timestamps/zones use the recorded schedule. */ }
   }
-  return {label: `计划${verb}`, local: scheduled, clock: fallbackClock || scheduled?.slice(11,16) || '时间未记录', timeZone: zone}
+  return {label: `计划${verb}`, local: scheduled, clock: fallbackClock || scheduled?.slice(11,16) || '时间未记录', timeZone: zone, isActualGate: false}
 }
 
 /** Compare UTC instants so overnight arrivals and time zones do not affect delay. */

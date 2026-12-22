@@ -38,7 +38,11 @@ export default function TeamRadio({note}:{note?:{text:string;radioMessages?:{spe
   const tick=(time:number)=>{
    const analyser=playback.current?.analyser, bins=analyser?new Uint8Array(analyser.frequencyBinCount):null
    if(analyser&&bins)analyser.getByteFrequencyData(bins)
-   wave.current?.querySelectorAll<HTMLElement>('span').forEach((bar,i)=>{const level=bins&&sounding.current?14+bins[i*3]/255*86:reduced?48:30+Math.abs(Math.sin(time/330+i*.7))*45+Math.sin(time/137+i)*8;bar.style.setProperty('--wave-height',`${level}%`)})
+   wave.current?.querySelectorAll<HTMLElement>('span').forEach((bar,i)=>{
+    const idle=18+Math.sin(time/650+i*0.75)*10+Math.sin(time/410-i*0.5)*5
+    const level=bins&&sounding.current?14+(bins[i*3]/255)*86:reduced?24:idle
+    bar.style.setProperty('--wave-height',`${Math.max(8,Math.min(100,level)).toFixed(1)}%`)
+   })
    frame.current=requestAnimationFrame(tick)
   }
   frame.current=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame.current)
@@ -83,10 +87,10 @@ export default function TeamRadio({note}:{note?:{text:string;radioMessages?:{spe
   return()=>clearTimeout(timer)
  },[open,countdown,close])
  function reply(message:string){if(replying||replied)return;stopAudio();setReplied(true);setReplies([message]);setReplying(true);setPtt(false);navigator.vibrate?.(20)}
- if(pathname.startsWith('/manage')||pathname==='/pit-wall')return null
+ if(pathname.startsWith('/manage')||pathname==='/pit-wall'||pathname==='/merak')return null
  return <Localized><div className="radio-dock" data-open={open}><audio ref={sound} src={assetURL('/audio/f1-radio-start.mp3')} preload="none"/>
  <button ref={trigger} className="radio-toggle" aria-expanded={open} aria-controls="team-radio-panel" onClick={()=>{if(open)close();else{setOpen(true);void play()}}}><b>51</b><span>TEAM<br/>RADIO</span><i aria-hidden="true">{open?'−':'+'}</i></button>
- {open&&<aside id="team-radio-panel" className="radio-popup" aria-labelledby="radio-title" data-playing={playing}><button className="radio-close" onClick={close} aria-label="@i18n:ui.closeTeamRadio@">×</button><div className="radio-broadcast"><h2 id="radio-title"><span>MERAK</span><br/>RADIO</h2><div className="radio-signal"><b>51</b><img src={imageURL('/team-logos/ferrari-hq.svg')} width="68" height="78" alt="Ferrari"/></div><div ref={wave} className="radio-wave" aria-hidden="true">{[48,83,100,100,84,90,74,57,52].map((height,i)=><span key={i} style={{'--wave-height':`${height}%`} as CSSProperties}><i/><i/></span>)}</div></div>
+ {open&&<aside id="team-radio-panel" className="radio-popup" aria-labelledby="radio-title" data-playing={playing}><button className="radio-close" onClick={close} aria-label="@i18n:ui.closeTeamRadio@">×</button><div className="radio-broadcast"><h2 id="radio-title"><span>MERAK</span><br/>RADIO</h2><div className="radio-signal"><b>51</b><img src={imageURL('/team-logos/ferrari-hq.svg')} width="68" height="78" alt="Ferrari"/></div><div ref={wave} className="radio-wave" aria-hidden="true">{[20,30,38,44,36,42,32,26,22].map((height,i)=><span key={i} style={{'--wave-height':`${height}%`} as CSSProperties}><i/><i/></span>)}</div></div>
  {started?<Conversation key={run} messages={messages} onComplete={complete}/>:null}
  {replies.map((text,index)=>index===replies.length-1&&replying?<Conversation key={`reply-${index}-${text}`} messages={[{speaker:'team',message:text}]} onComplete={replyComplete}/>:<div className="radio-conversation" key={`reply-${index}-${text}`}><blockquote data-i18n="off" data-speaker="team">“{text}”</blockquote></div>)}
  <div className="radio-interactions">{ready&&!replied&&<button className="radio-reply-button" aria-expanded={ptt} onClick={()=>setPtt(!ptt)}><span>PTT / REPLY</span><ArrowIcon/></button>}{ready&&!replied&&ptt&&<div className="ptt-phrases">{radioPhrases.map(phrase=><button key={phrase} onClick={()=>reply(phrase)}>{phrase}<ArrowIcon/></button>)}</div>}</div>

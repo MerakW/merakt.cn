@@ -6,6 +6,7 @@ import { inspectLogo, logoSummary, saveLogo } from '@/lib/pit-lane-monitor'
 import { garageForgot, garageLogin, garageLogout, garagePassword, garageReset, garageSession, garageUpdate, normalEmail, sendGarageMail, sendNoticeMail, type GarageFriend, type GarageMail } from '@/lib/pit-garage'
 import { parseCard } from '@/lib/pit-lane-card'
 import { translate, type MessageKey } from '@/lib/i18n/core'
+import { invalidateSiteCache } from '@/lib/server-cache'
 
 const upperTLA: FieldHook = ({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value
 const readOnly = { readOnly: true }
@@ -52,6 +53,7 @@ export const Friends: CollectionConfig = {
     return data
   }],
   afterChange: [async ({ doc, req, context }) => {
+    invalidateSiteCache('site:')
     const wanted = req.context.garageMail as 'auto' | 'invite' | undefined, notice = req.context.pitNotice as 'live' | 'rejected' | undefined
     if (req.context.fetchLogo && doc.logoSource === 'auto') { req.context.fetchLogo = undefined; fetchLogoNow(req.payload, doc) }
     if (context.garage || context.monitor || (!wanted && !notice)) return doc
@@ -66,7 +68,7 @@ export const Friends: CollectionConfig = {
     if (notice && to && !(notice === 'live' && wanted)) await sendNoticeMail(req.payload, to, notice, doc, { note: doc.reviewNote })
       .catch(error => req.payload.logger.error({ err: error }, `PIT LANE ${doc.tla}: ${notice} mail failed`))
     return doc
-  }] },
+  }], afterDelete: [() => { invalidateSiteCache('site:') }] },
   defaultSort: 'bay',
   fields: [
     { name: 'importCard', label: 'pitLane.admin.importCard', type: 'textarea', virtual: true, admin: { readOnly: false, description: 'pitLane.admin.importCardHelp', condition: data => !data?.id, rows: 6 } },

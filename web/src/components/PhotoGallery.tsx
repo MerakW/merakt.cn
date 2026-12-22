@@ -58,37 +58,77 @@ function Readout({ photo, className = '' }: { photo?: GalleryPhoto; className?: 
   </dl></Localized>
 }
 
-export default function PhotoGallery({ albums, initialSlug }: { albums: GalleryAlbum[]; initialSlug?: string }) {
+export default function PhotoGallery({
+  albums,
+  initialSlug,
+  initialYear,
+  initialMedium,
+  initialPhotographer,
+}: {
+  albums: GalleryAlbum[]
+  initialSlug?: string
+  initialYear?: string
+  initialMedium?: string
+  initialPhotographer?: string
+}) {
   const t = useTranslator()
   const locale = useLocale()
   const [shown, setShown] = useState(0)
   const [picked, setPicked] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
+  const [yearFilter, setYearFilter] = useState(() => (initialYear && /^\d{4}$/.test(initialYear) ? initialYear : 'all'))
+  const [mediumFilter, setMediumFilter] = useState<'all' | 'digital' | 'film'>(() =>
+    initialMedium === 'film' || initialMedium === 'digital' ? initialMedium : 'all',
+  )
+  const [photographerFilter, setPhotographerFilter] = useState(() => initialPhotographer?.trim() || 'all')
   const root = useRef<HTMLDivElement>(null)
   const reelRef = useRef<HTMLElement>(null)
+  const indexRef = useRef<HTMLElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const touch = useRef<{ x: number; y: number } | null>(null)
 
   const ordered = useMemo(() => [...albums].filter(album => album.photos[0]).sort((a, b) => b.date.localeCompare(a.date)), [albums])
+  const availableYears = useMemo(() => [...new Set(ordered.map(album => album.date.slice(0, 4)).filter(Boolean))], [ordered])
+  const hasFilmPhotos = useMemo(() => ordered.some(album => album.photos.some(photo => photo.exposure?.medium === 'film')), [ordered])
   const reel = useMemo(() => ordered.filter(album => !album.photos[0].video).slice(0, REEL), [ordered])
+  const filteredOrdered = useMemo(() => {
+    return ordered.filter(album => {
+      if (yearFilter !== 'all' && !album.date.startsWith(yearFilter)) return false
+      if (mediumFilter === 'film' && !album.photos.some(photo => photo.exposure?.medium === 'film')) return false
+      if (mediumFilter === 'digital' && !album.photos.some(photo => !photo.video && photo.exposure?.medium !== 'film')) return false
+      if (photographerFilter !== 'all') {
+        const targetKey = personKey(photographerFilter)
+        const matched = album.photos.some(photo =>
+          creditsFor(album, photo).some(line =>
+            line.role === 'photo' &&
+            (line.names.some(name => personKey(name) === targetKey || name === photographerFilter) ||
+              (line.me && (photographerFilter === t('@i18n:gallery.me@') || targetKey.toLowerCase() === 'merak'))),
+          ),
+        )
+        if (!matched) return false
+      }
+      return true
+    })
+  }, [ordered, yearFilter, mediumFilter, photographerFilter, t])
   const byYear = useMemo(() => {
     const groups: { year: string; albums: GalleryAlbum[] }[] = []
-    for (const album of ordered) {
+    for (const album of filteredOrdered) {
       const year = album.date.slice(0, 4)
       if (groups.at(-1)?.year !== year) groups.push({ year, albums: [] })
       groups.at(-1)!.albums.push(album)
     }
     return groups
-  }, [ordered])
+  }, [filteredOrdered])
   const sequence = useMemo(() => ordered.flatMap(album => album.photos.map(photo => ({ album, photo }))), [ordered])
   const current = selected === null ? null : sequence[selected]
   const isOpen = selected !== null
   // The opening reel turns one photograph at a time, with a damped spring between them.
   useReelSnap(reelRef, { enabled: !isOpen, frames: '.ff-frame', key: reel.map(album => album.id).join(',') })
   const active = reel[shown] || reel[0]
-  const still = ordered[picked] || ordered[0]
+  const still = filteredOrdered[picked] || filteredOrdered[0]
   const first = ordered.at(-1)
+  const hasFilters = yearFilter !== 'all' || mediumFilter !== 'all' || photographerFilter !== 'all'
   // Everyone credited across the posts, most frequent first: who took the photos, and who has worn Merak.
   const people = useMemo(() => {
     const tally = { photo: new Map<string, number>(), suiter: new Map<string, number>() }
@@ -182,7 +222,18 @@ export default function PhotoGallery({ albums, initialSlug }: { albums: GalleryA
     const photo = creditsFor(album, album.photos[0]).find(line => line.role === 'photo')
     return !photo ? null : photo.names.length ? <span data-i18n="off">{photo.names.map((name, index) => <span key={`${name}-${index}`}>{index ? ' ' : ''}<PersonName name={name} photo={album.photos[0]} id={album.photos[0].photographers?.filter(person => !person.isSelf)[index]?.id} /></span>)}</span> : <PersonName name={t("@i18n:gallery.me@")} photo={album.photos[0]} />
   }
-  const indexOf = new Map(ordered.map((album, index) => [album.id, index]))
+  const indexOf = new Map(filteredOrdered.map((album, index) => [album.id, index]))
+  const resetGalleryFilters = () => {
+    setYearFilter('all')
+    setMediumFilter('all')
+    setPhotographerFilter('all')
+    setPicked(0)
+  }
+  const selectPhotographerFilter = (name: string) => {
+    setPhotographerFilter(name)
+    setPicked(0)
+    indexRef.current?.scrollIntoView({ behavior: calm() ? 'instant' : 'smooth', block: 'start' })
+  }
 
   return <Localized><div className="ff-page" ref={root}>
     <section id="ff-top" className="ff-reel" ref={reelRef} aria-labelledby="ff-title">
@@ -225,12 +276,57 @@ export default function PhotoGallery({ albums, initialSlug }: { albums: GalleryA
       </div>
     </section>
 
-    {still && <section id="ff-index" className="ff-index" aria-labelledby="ff-index-heading">
+    {(ordered.length > 0) && <section id="ff-index" ref={indexRef} className="ff-index" aria-labelledby="ff-index-heading">
       <header className="ff-index-head">
         <h2 id="ff-index-heading" {...reveal(0)}>{"@i18n:gallery.archiveHeading@"}</h2>
         {first && Number.isFinite(dayOf(first.date)) && <p {...reveal(80)}>{message(ordered.length === 1 ? 'gallery.tallyOne' : 'gallery.tally', longFormat.format(dayOf(first.date)), ordered.length)}</p>}
+        <div className="ff-filter-bar" role="region" aria-label="@i18n:gallery.filterLabel@">
+          {(hasFilmPhotos || mediumFilter !== 'all') && (
+            <div className="ff-filter-mediums" role="group" aria-label="@i18n:gallery.mediumLabel@">
+              {(['all', 'digital', 'film'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  className="ff-filter-pill"
+                  aria-pressed={mediumFilter === mode}
+                  onClick={() => { setMediumFilter(mode); setPicked(0) }}
+                >
+                  {mode === 'all' ? '@i18n:common.all@' : mode === 'film' ? '@i18n:gallery.film@' : '@i18n:gallery.digital@'}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="ff-filter-select">
+            <span>{'@i18n:ui.year@'}</span>
+            <select aria-label="@i18n:ui.year@" value={yearFilter} onChange={e => { setYearFilter(e.target.value); setPicked(0) }}>
+              <option value="all">{'@i18n:ui.allYears@'}</option>
+              {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
+            </select>
+          </label>
+          {people.photographers.length > 0 && (
+            <label className="ff-filter-select">
+              <span>{'@i18n:gallery.photo@'}</span>
+              <select
+                aria-label="@i18n:gallery.photo@"
+                data-i18n="off"
+                value={photographerFilter}
+                onChange={e => { setPhotographerFilter(e.target.value); setPicked(0) }}
+              >
+                <option value="all">{t('@i18n:gallery.allPhotographers@')}</option>
+                {people.photographers.map(person => (
+                  <option key={person.id} value={person.name}>{person.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {hasFilters && (
+            <button type="button" className="ff-filter-clear" onClick={resetGalleryFilters}>
+              {'@i18n:ui.clearFilters@'} ({filteredOrdered.length})
+            </button>
+          )}
+        </div>
       </header>
-      <div className="ff-still" aria-hidden="true">
+      {still && <div className="ff-still" aria-hidden="true">
         <button className="ff-still-photo" tabIndex={-1} style={ratio(still.photos[0])} onClick={e => open(still.slug, e.currentTarget)} key={still.id}>
           {still.photos[0].video ? <span className="ff-video">{"@i18n:ui.video@"}</span> : <LoadingImage data-i18n="off" src={still.photos[0].display} width={still.photos[0].width} height={still.photos[0].height} alt="" loading="lazy" />}
         </button>
@@ -240,8 +336,8 @@ export default function PhotoGallery({ albums, initialSlug }: { albums: GalleryA
           {credit(still, still.photos[0], false)}
           <Readout photo={still.photos[0]} />
         </div>
-      </div>
-      <div className="ff-rows">{byYear.map(group => <section key={group.year} aria-labelledby={`ff-y-${group.year}`}>
+      </div>}
+      <div className="ff-rows">{byYear.length > 0 ? byYear.map(group => <section key={group.year} aria-labelledby={`ff-y-${group.year}`}>
         <h3 id={`ff-y-${group.year}`}>{group.year} <span>{message(group.albums.length === 1 ? 'gallery.yearCountOne' : 'gallery.yearCount', group.albums.length)}</span></h3>
         <ol>{group.albums.map(album => {
           const index = indexOf.get(album.id)!, photo = album.photos[0]
@@ -253,7 +349,7 @@ export default function PhotoGallery({ albums, initialSlug }: { albums: GalleryA
             <span className="ff-row-credit">{shortCredit(album)}</span>
           </li>
         })}</ol>
-      </section>)}</div>
+      </section>) : <div className="ff-filter-empty"><p>{'@i18n:gallery.emptyFiltered@'}</p><button type="button" className="ff-filter-clear" onClick={resetGalleryFilters}>{'@i18n:ui.clearFilters@'}</button></div>}</div>
     </section>}
 
     <footer className="ff-end" aria-labelledby="ff-end-heading">
@@ -264,7 +360,7 @@ export default function PhotoGallery({ albums, initialSlug }: { albums: GalleryA
         </ul>
         {(people.photographers.length > 0 || people.suiters.length > 0) && <div className="ff-thanks">
           {people.photographers.length > 0 && <section aria-labelledby="ff-thanks-photo" {...reveal(0)}><div className="ff-thanks-heading"><span className="ff-thanks-role" aria-hidden="true">01 / PHOTO</span><h3 id="ff-thanks-photo">{"@i18n:gallery.thanks@"}</h3></div>
-            <ul data-i18n="off">{people.photographers.map((person, index) => <li key={person.id} {...reveal(Math.min(index % 6 * 35, 175))}><span>{person.url ? <a href={person.url} target="_blank" rel="noopener noreferrer">{person.name}</a> : person.name}</span></li>)}</ul></section>}
+            <ul data-i18n="off">{people.photographers.map((person, index) => <li key={person.id} {...reveal(Math.min(index % 6 * 35, 175))}><div className="ff-thanks-person"><button type="button" className="ff-thanks-filter" onClick={() => selectPhotographerFilter(person.name)}><span>{person.name}</span></button>{person.url && <a className="ff-thanks-ext" href={person.url} target="_blank" rel="noopener noreferrer" aria-label={person.name}>↗</a>}</div></li>)}</ul></section>}
           {people.suiters.length > 0 && <section aria-labelledby="ff-thanks-suit" {...reveal(0)}><div className="ff-thanks-heading"><span className="ff-thanks-role" aria-hidden="true">02 / IN THE SUIT</span><h3 id="ff-thanks-suit">{"@i18n:gallery.suiterThanks@"}</h3></div>
             <ul data-i18n="off">{people.suiters.map((name, index) => <li key={name} {...reveal(Math.min(index % 6 * 35, 175))}><span>{name}</span></li>)}</ul></section>}
         </div>}

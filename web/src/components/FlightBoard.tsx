@@ -70,7 +70,7 @@ export default function FlightBoard({ flights, featured, airports, preview = fal
       <div className="spotlight-aircraft"><AircraftPortrait flight={spotlight} animate /></div>
       <div className="departure-bottomline">
         <div><span>{departure?.label}</span><strong>{departure?.clock}</strong></div>
-        <div><span>{arrival?.label}</span><strong className={arrivalDelayMinutes(spotlight) > 0 && arrival?.label === '实际到达' ? 'arrival-time-delayed' : undefined}>{arrival?.clock}{arrivalDelayMinutes(spotlight) > 0 && arrival?.label === '实际到达' && <small>（+{arrivalDelayMinutes(spotlight)}min）</small>}</strong></div>
+        <div><span>{arrival?.label}</span><strong className={arrivalDelayMinutes(spotlight) > 0 && arrival?.isActualGate ? 'arrival-time-delayed' : undefined}>{arrival?.clock}{arrivalDelayMinutes(spotlight) > 0 && arrival?.isActualGate && <small>（+{arrivalDelayMinutes(spotlight)}min）</small>}</strong></div>
         <span className="board-stamp">{featured.kind === 'upcoming' ? 'NEXT DEPARTURE' : 'LANDED & LOGGED'}<i aria-hidden="true"><ArrowIcon direction="up-right" /></i></span>
       </div>
       </div>
@@ -92,6 +92,6 @@ export default function FlightBoard({ flights, featured, airports, preview = fal
     </section>}
 
     <FlightArchive ref={archiveRef} flights={flights} airports={airports} airportName={airportName} souvenirs={souvenirs} />
-    <div className="flight-page-end">{years.length > 0 && <span>{"@i18n:ui.recordsBeginIn@ "}{years.at(-1)} {" @i18n:ui.message@"}</span>}<p className="flight-page-credit">{"@i18n:ui.aircraftIllustrationCredit@"}<a href="https://www.norebbo.com/" target="_blank" rel="noreferrer">Norebbo</a></p></div>
+    <div className="flight-page-end">{years.length > 0 && <span>{"@i18n:ui.recordsBeginIn@ "}{years.at(-1)} {" @i18n:ui.message@"}</span>}<a className="quiet-link" href="/trips">{"@i18n:trips.title@"} →</a><p className="flight-page-credit">{"@i18n:ui.aircraftIllustrationCredit@"}<a href="https://www.norebbo.com/" target="_blank" rel="noreferrer">Norebbo</a></p></div>
   </div></Localized>
 }

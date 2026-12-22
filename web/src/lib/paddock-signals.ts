@@ -19,6 +19,8 @@ async function input(req: PayloadRequest) {
   if(recent.length>=90)throw new SignalError('无线电繁忙，请稍后重试。');recent.push(now)
   return data
 }
+const POST_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
 export const signalEndpoints: Endpoint[] = [
   {path:'/summary',method:'get',handler:async req=>{
     const china=new Date(Date.now()+8*3600000), monthStart=Date.UTC(china.getUTCFullYear(),china.getUTCMonth(),1)-8*3600000
@@ -52,8 +54,25 @@ export const signalEndpoints: Endpoint[] = [
         const used=await req.payload.count({collection:'paddock-signals',where:{ticket:{equals:token.ticket}},overrideAccess:true})
         if(used.totalDocs)throw new SignalError('这次成绩已登记。')
         await req.payload.create({collection:'paddock-signals',data:{kind:'reaction',value:data.ms,name,approved:true,ticket:token.ticket},overrideAccess:true})
+      } else if(data.kind==='post-ack') {
+        const slug=typeof data.slug==='string'?data.slug.trim():''
+        if(!POST_SLUG_PATTERN.test(slug)||slug.length>100)throw new SignalError('文章标识无效。')
+        const postCount=await req.payload.count({collection:'posts',where:{slug:{equals:slug}},overrideAccess:false})
+        if(!postCount.totalDocs)throw new SignalError('未找到该文章。')
+        const subject=`post:${slug}`
+        await req.payload.create({collection:'paddock-signals',data:{kind:'radio',subject,name:'',approved:true,ticket:randomUUID()},overrideAccess:true})
+        const total=await req.payload.count({collection:'paddock-signals',where:{and:[{kind:{equals:'radio'}},{subject:{equals:subject}}]},overrideAccess:true})
+        return json({accepted:true,count:total.totalDocs},201)
       } else throw new SignalError('信号无效。')
       return json({accepted:true},201)
     } catch(error) { return json({error:error instanceof SignalError ? error.message : '暂时无法发送，请稍后重试。'},400) }
+  }},
+  {path:'/post',method:'get',handler:async req=>{
+    const url=new URL(req.url || 'https://merakt.cn/api/paddock-signals/post')
+    const slug=(url.searchParams.get('slug') || '').trim()
+    if(!POST_SLUG_PATTERN.test(slug)||slug.length>100)return json({count:0},400)
+    const subject=`post:${slug}`
+    const total=await req.payload.count({collection:'paddock-signals',where:{and:[{kind:{equals:'radio'}},{subject:{equals:subject}}]},overrideAccess:true})
+    return json({count:total.totalDocs})
   }},
 ]
