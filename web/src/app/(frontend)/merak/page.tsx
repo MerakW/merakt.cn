@@ -356,7 +356,11 @@ export default async function ProfilePage() {
 
                   <div className="bento-celestial-bars">
                     <div className="bento-celestial-bar">
-                      <span className="bento-celestial-fill" style={{ width: `${earthPct.toFixed(1)}%` }} aria-hidden="true" />
+                      <span
+                        className="bento-celestial-fill"
+                        style={{ '--fill-pct': `${earthPct.toFixed(1)}%` } as React.CSSProperties}
+                        aria-hidden="true"
+                      />
                       <span className="bento-celestial-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24">
                           <defs>
@@ -392,7 +396,11 @@ export default async function ProfilePage() {
                     </div>
 
                     <div className="bento-celestial-bar">
-                      <span className="bento-celestial-fill" style={{ width: `${moonPct.toFixed(1)}%` }} aria-hidden="true" />
+                      <span
+                        className="bento-celestial-fill bento-celestial-fill-2"
+                        style={{ '--fill-pct': `${moonPct.toFixed(1)}%` } as React.CSSProperties}
+                        aria-hidden="true"
+                      />
                       <span className="bento-celestial-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24">
                           <defs>

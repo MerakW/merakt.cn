@@ -153,7 +153,13 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-passport-big small{font:600 13px/1 var(--apple-sans);color:rgba(219,232,255,.78);margin-left:3px}
 .bento-celestial-bars{display:grid;gap:7px}
 .bento-celestial-bar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;height:28px;padding:0 11px 0 3px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
-.bento-celestial-fill{position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,#4f46e5 0%,#7c5cff 55%,#9b7bff 100%);min-width:28px;z-index:0}
+.bento-celestial-fill{position:absolute;inset:0 auto 0 0;width:28px;min-width:28px;border-radius:999px;background:linear-gradient(90deg,#4f46e5 0%,#7c5cff 55%,#9b7bff 100%);overflow:hidden;z-index:0;animation:celestial-fill-in 1.75s cubic-bezier(.16,1,.3,1) .15s forwards}
+.bento-celestial-fill-2{animation-delay:.38s}
+.bento-celestial-fill::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,rgba(255,255,255,.28) 50%,transparent 75%);transform:translateX(-120%);animation:celestial-sheen 5.2s cubic-bezier(.4,0,.2,1) 1.6s infinite}
+.bento-celestial-fill-2::after{animation-delay:2.1s}
+@keyframes celestial-fill-in{from{width:28px}to{width:var(--fill-pct,28px)}}
+@keyframes celestial-sheen{0%{transform:translateX(-120%)}28%,100%{transform:translateX(140%)}}
+@media(prefers-reduced-motion:reduce){.bento-celestial-fill{width:var(--fill-pct,28px);animation:none}.bento-celestial-fill::after{display:none}}
 .bento-celestial-icon{position:relative;z-index:1;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#0b1236;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .bento-celestial-icon svg{width:20px;height:20px;display:block}
 .bento-celestial-text{position:relative;z-index:1;font:500 11.5px/1 var(--apple-sans);color:rgba(241,245,255,.92);white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(6,10,36,.4)}
