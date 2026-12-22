@@ -41,24 +41,28 @@ export default function HangzhouBaseCard({
       setClock(formatHangzhouClock(new Date()))
     }, 1000)
 
-    const weatherTimer = setInterval(async () => {
+    const loadMetar = async () => {
       try {
         const res = await fetch('/api/metar?station=ZSHC', { cache: 'no-store' })
         if (!res.ok) return
         const next = (await res.json()) as AviationWeatherPayload
-        if (next && typeof next.station === 'string') {
+        if (next && typeof next.station === 'string' && next.metarSummary) {
           setWeather(next)
         }
       } catch {
         // Keep last valid METAR
       }
-    }, 5 * 60 * 1000)
+    }
+
+    const retryTimer = !initialWeather.metarSummary ? setTimeout(() => void loadMetar(), 1500) : null
+    const weatherTimer = setInterval(() => void loadMetar(), 5 * 60 * 1000)
 
     return () => {
       clearInterval(tick)
       clearInterval(weatherTimer)
+      if (retryTimer) clearTimeout(retryTimer)
     }
-  }, [])
+  }, [initialWeather.metarSummary])
 
   const summary = weather.metarSummary
   const category = summary?.flightCategory ?? 'UNKNOWN'

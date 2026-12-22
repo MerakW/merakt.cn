@@ -171,13 +171,14 @@ export async function fetchBoincStats(options: FetchBoincOptions = {}): Promise<
   }
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const freeDcTimeoutMs = options.timeoutMs ?? Math.max(timeoutMs, 9500)
   const loader = options.fetcher ?? fetchText
   const xmlUrl = `https://asteroidsathome.net/boinc/show_user.php?userid=${encodeURIComponent(DEFAULT_BOINC_NODE.userId)}&format=xml`
   const freeDcUrl = `https://stats.free-dc.org/php/datatables/sql/userbycpid_dt_sql.php?cpid=${encodeURIComponent(DEFAULT_BOINC_NODE.cpid)}`
 
   const [xmlResult, freeDcResult] = await Promise.allSettled([
     loader(xmlUrl, timeoutMs).then(parseAsteroidsUserXml),
-    loader(freeDcUrl, timeoutMs).then(text => parseFreeDcRows(JSON.parse(text))),
+    loader(freeDcUrl, freeDcTimeoutMs).then(text => parseFreeDcRows(JSON.parse(text))),
   ])
 
   const xmlStats = xmlResult.status === 'fulfilled' ? xmlResult.value : null

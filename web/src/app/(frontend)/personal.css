@@ -39,7 +39,7 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-flights{grid-area:flights;align-items:stretch;justify-content:space-between;text-align:left;color:#ffffff;background:linear-gradient(155deg,#090e38 0%,#141f5c 58%,#22357a 100%);box-shadow:0 12px 28px rgba(9,14,56,.26),inset 0 1px 0 rgba(255,255,255,.16)}
 .bento-gallery{grid-area:gallery;justify-content:space-between;background:#ffffff;color:var(--ink)}
 .bento-status{grid-area:status;justify-content:flex-start;gap:14px;background:linear-gradient(145deg,#121826 0%,#1a2438 100%);color:#f2f6ff;box-shadow:0 10px 28px rgba(10,16,30,.22),inset 0 1px 0 rgba(255,255,255,.1)}
-.bento-github{grid-area:github;justify-content:space-between;background:linear-gradient(165deg,#ffffff 0%,#f3f6fc 100%)}
+.bento-github{grid-area:github;justify-content:flex-start;gap:14px;background:linear-gradient(165deg,#ffffff 0%,#f3f6fc 100%)}
 .bento-pulse{grid-area:pulse;justify-content:flex-start;gap:12px;background:linear-gradient(155deg,#f1f7ff 0%,#e5f0ff 100%)}
 .bento-radio{grid-area:radio;justify-content:space-between;background:linear-gradient(155deg,#fff8f4 0%,#ffede3 100%)}
 .bento-origin{grid-area:origin;justify-content:space-between;background:radial-gradient(120% 100% at 80% 18%,#1b356e 0%,#0d1b3d 55%,#071026 100%);color:#eef4ff;box-shadow:0 12px 30px rgba(7,16,38,.28),inset 0 1px 0 rgba(200,232,250,.18)}
@@ -135,23 +135,29 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 
 /* Flighty / Jumpseat Deep-Navy Passport Card */
 .bento-flights:hover{color:#ffffff;box-shadow:0 18px 40px rgba(9,14,56,.36),inset 0 1px 0 rgba(255,255,255,.24)}
-.bento-passport-head{display:grid;gap:3px}
+.bento-passport-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bento-passport-title{display:grid;gap:3px;min-width:0}
 .bento-passport-head strong{font:700 13.5px/1.15 var(--apple-sans);letter-spacing:.04em;color:#ffffff}
 .bento-passport-head span{font:500 9.5px/1.2 var(--mono);letter-spacing:.08em;color:rgba(196,214,255,.68)}
-.bento-passport-main{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 14px;align-items:start}
-.bento-passport-col{display:grid;gap:2px;min-width:0}
-.bento-passport-label{font:600 9.5px/1.2 var(--apple-sans);letter-spacing:.08em;color:rgba(196,214,255,.7)}
-.bento-passport-big{font:700 clamp(22px,2vw,28px)/1.04 var(--apple-sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#ffffff;white-space:nowrap}
-.bento-passport-big small{font:600 13px/1 var(--apple-sans);color:rgba(219,232,255,.78);margin-left:3px}
-.bento-passport-hint{font:500 10.5px/1.3 var(--apple-sans);color:rgba(196,214,255,.76);white-space:nowrap}
-.bento-passport-hint b{color:#dbeafe;font-weight:600}
-.bento-passport-globe{display:grid;place-items:center;align-self:center;margin-right:-4px}
-.bento-earth-svg{width:82px;height:66px;display:block;overflow:visible;filter:drop-shadow(0 6px 14px rgba(0,10,40,.35))}
+.bento-passport-globe{flex:none;display:grid;place-items:center;margin:-8px -6px -8px 0}
+.bento-earth-svg{width:68px;height:55px;display:block;overflow:visible;filter:drop-shadow(0 6px 14px rgba(0,10,40,.35))}
 .bento-orbit-back{fill:none;stroke:rgba(186,230,253,.22);stroke-width:1.1;stroke-dasharray:2.5 3}
 .bento-orbit-track{fill:none;stroke:rgba(186,230,253,.4);stroke-width:1.2;stroke-dasharray:2.5 3}
 .bento-orbit-progress{fill:none;stroke-width:2.1;stroke-linecap:round;stroke-dashoffset:84;animation:earth-orbit-in 1.6s cubic-bezier(.22,1,.36,1) .2s forwards}
 @keyframes earth-orbit-in{to{stroke-dashoffset:var(--orbit-offset,64)}}
 .bento-orbit-dot{filter:drop-shadow(0 0 5px #7dd3fc)}
+.bento-passport-main{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;align-items:start}
+.bento-passport-col{display:grid;gap:2px;min-width:0}
+.bento-passport-label{font:600 9.5px/1.2 var(--apple-sans);letter-spacing:.08em;color:rgba(196,214,255,.7)}
+.bento-passport-big{font:700 clamp(22px,2vw,28px)/1.04 var(--apple-sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#ffffff;white-space:nowrap}
+.bento-passport-big small{font:600 13px/1 var(--apple-sans);color:rgba(219,232,255,.78);margin-left:3px}
+.bento-celestial-bars{display:grid;gap:7px}
+.bento-celestial-bar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;height:28px;padding:0 11px 0 3px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
+.bento-celestial-fill{position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,#4f46e5 0%,#7c5cff 55%,#9b7bff 100%);min-width:28px;z-index:0}
+.bento-celestial-icon{position:relative;z-index:1;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#0b1236;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.bento-celestial-icon svg{width:20px;height:20px;display:block}
+.bento-celestial-text{position:relative;z-index:1;font:500 11.5px/1 var(--apple-sans);color:rgba(241,245,255,.92);white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(6,10,36,.4)}
+.bento-celestial-text b{font-weight:700;color:#ffffff}
 .bento-passport-row{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12)}
 .bento-passport-row>div{display:grid;gap:2px;min-width:0}
 .bento-passport-row dt{font:600 9px/1.2 var(--apple-sans);letter-spacing:.06em;color:rgba(196,214,255,.64)}
@@ -187,12 +193,8 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-live-pill[data-state=idle] .bento-live-dot{background:#fbbf24}
 @keyframes bento-pulse{0%,100%{box-shadow:0 0 0 3px rgba(74,222,128,.26)}50%{box-shadow:0 0 0 7px rgba(74,222,128,.05)}}
 .bento-boinc-user-pill{padding:4px 10px;border-radius:999px;background:rgba(7,18,52,.28);font:500 10.5px/1 var(--mono);color:rgba(255,255,255,.88)}
-.bento-refresh-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:0;border-radius:999px;background:rgba(255,255,255,.18);backdrop-filter:blur(10px);color:#fff;font:600 11px/1 var(--apple-sans);flex:none;transition:background .18s}
-.bento-refresh-btn:hover:not(:disabled){background:rgba(255,255,255,.28)}
-.bento-refresh-btn:disabled{opacity:.65;cursor:wait}
-.bento-refresh-icon{display:inline-block;font-size:12px}
-.bento-refresh-icon[data-spinning=true]{animation:bento-spin .85s linear infinite}
-@keyframes bento-spin{to{transform:rotate(360deg)}}
+.bento-sync-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.15);backdrop-filter:blur(10px);color:rgba(255,255,255,.92);font:500 11px/1 var(--apple-sans);flex:none;white-space:nowrap;user-select:none}
+.bento-sync-pill time{font:600 11px/1 var(--mono);font-variant-numeric:tabular-nums;color:#fff}
 .bento-boinc-sheet{display:grid;gap:14px;padding:16px;border-radius:20px;background:rgba(255,255,255,.15);backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(255,255,255,.24)}
 .bento-boinc-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .bento-metric{display:grid;gap:6px;align-content:start;min-width:0;padding:14px 16px;border-radius:15px;background:rgba(8,22,66,.26);overflow:hidden}
@@ -246,8 +248,8 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-status-link:hover{color:#fff}
 .bento-status-summary{display:flex;gap:12px;flex-wrap:wrap}
 .bento-status-stat{display:flex;align-items:baseline;gap:7px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06)}
-.bento-status-stat strong{font:700 18px/1 var(--apple-sans);font-variant-numeric:tabular-nums;color:#fff}
-.bento-status-stat span{font:500 11px/1 var(--apple-sans);color:#94a3b8}
+.bento-status-stat>strong{font:700 18px/1 var(--apple-sans);font-variant-numeric:tabular-nums;color:#fff}
+.bento-status-stat>span{font:500 11px/1 var(--apple-sans);color:#94a3b8}
 .bento-monitor-list{flex:1;margin:0;padding:0;list-style:none;display:grid;grid-auto-rows:1fr;gap:8px}
 .bento-monitor-row{display:grid;grid-template-columns:minmax(0,1fr) auto 48px;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.055);font-size:12px}
 .bento-monitor-name{display:flex;align-items:center;gap:8px;min-width:0;color:#e6eeff;font-weight:500}
@@ -274,7 +276,7 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-heatmap-cell[data-level="2"]{background:#40c463}
 .bento-heatmap-cell[data-level="3"]{background:#30a14e}
 .bento-heatmap-cell[data-level="4"]{background:#216e39}
-.bento-github-repo{display:grid;gap:4px;padding:11px 14px;border-radius:16px;background:rgba(255,255,255,.86);box-shadow:0 1px 4px rgba(15,23,42,.04);color:var(--ink);transition:background .18s}
+.bento-github-repo{margin-top:auto;display:grid;gap:4px;padding:11px 14px;border-radius:16px;background:rgba(255,255,255,.86);box-shadow:0 1px 4px rgba(15,23,42,.04);color:var(--ink);transition:background .18s}
 .bento-github-repo:hover{background:#ffffff;color:var(--ink)}
 .bento-github-repo strong{font:600 14.5px/1.25 var(--mono);color:var(--blue);overflow-wrap:anywhere}
 .bento-github-repo-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:500 11px/1 var(--mono);color:var(--muted)}

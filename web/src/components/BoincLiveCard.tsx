@@ -5,16 +5,6 @@ import Localized from '@/components/Localized'
 import type { BoincStatsPayload } from '@/lib/boinc'
 import { useEffect, useState } from 'react'
 
-function formatInt(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—'
-  return Math.round(value).toLocaleString('en-US')
-}
-
-function formatRank(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—'
-  return `#${Math.round(value).toLocaleString('en-US')}`
-}
-
 function shortCpid(cpid: string): string {
   if (cpid.length <= 14) return cpid
   return `${cpid.slice(0, 6)}…${cpid.slice(-5)}`
@@ -38,21 +28,19 @@ function formatSyncTime(iso: string | null): string {
 
 export default function BoincLiveCard({ initialData }: { initialData: BoincStatsPayload }) {
   const [data, setData] = useState<BoincStatsPayload>(initialData)
-  const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     const interval = setInterval(() => {
-      void fetchLatest(false)
+      void fetchLatest()
     }, 5 * 60 * 1000)
     return () => {
       clearInterval(interval)
     }
   }, [])
 
-  async function fetchLatest(force: boolean) {
-    if (force) setRefreshing(true)
+  async function fetchLatest() {
     try {
-      const res = await fetch(force ? '/api/boinc?refresh=1' : '/api/boinc', {
+      const res = await fetch('/api/boinc', {
         cache: 'no-store',
       })
       if (!res.ok) return
@@ -62,8 +50,6 @@ export default function BoincLiveCard({ initialData }: { initialData: BoincStats
       }
     } catch {
       // Keep last known good telemetry on transient network error
-    } finally {
-      if (force) setRefreshing(false)
     }
   }
 
@@ -73,6 +59,11 @@ export default function BoincLiveCard({ initialData }: { initialData: BoincStats
       : data.status === 'idle'
         ? '@i18n:profile.boinc.statusIdle@'
         : '@i18n:profile.boinc.statusUnavailable@'
+
+  const activeDays = data.joinedAt
+    ? Math.max(1, Math.floor((Date.now() - Date.parse(data.joinedAt)) / 86400000))
+    : null
+  const userIdNum = Number.parseInt(data.userId, 10)
 
   return (
     <Localized>
@@ -91,16 +82,10 @@ export default function BoincLiveCard({ initialData }: { initialData: BoincStats
             <h2 id="bento-boinc-heading" data-i18n="off">{data.project}</h2>
             <p className="bento-sub">{'@i18n:profile.boinc.subtitle@'}</p>
           </div>
-          <button
-            type="button"
-            className="bento-refresh-btn"
-            onClick={() => void fetchLatest(true)}
-            disabled={refreshing}
-            aria-label="@i18n:profile.boinc.refresh@"
-          >
-            <span className="bento-refresh-icon" data-spinning={refreshing ? 'true' : undefined} aria-hidden="true">↻</span>
-            <span>{refreshing ? '@i18n:profile.boinc.refreshing@' : '@i18n:profile.boinc.refresh@'}</span>
-          </button>
+          <span className="bento-sync-pill">
+            <span>{'@i18n:profile.boinc.updated@'}</span>
+            <time data-i18n="off">{formatSyncTime(data.lastCreditAt || data.fetchedAt)}</time>
+          </span>
         </div>
 
         <div className="bento-boinc-sheet">
@@ -119,22 +104,37 @@ export default function BoincLiveCard({ initialData }: { initialData: BoincStats
               </strong>
             </div>
             <div className="bento-metric">
-              <span className="bento-metric-label">{'@i18n:profile.boinc.projectRank@'}</span>
-              <strong className="bento-metric-value" data-i18n="off">
-                <CountUp value={data.projectRank} prefix="#" duration={1050} />
+              <span className="bento-metric-label">
+                {data.projectRank !== null
+                  ? '@i18n:profile.boinc.projectRank@'
+                  : '@i18n:profile.boinc.activeDays@'}
+              </span>
+              <strong className="bento-metric-value">
+                {data.projectRank !== null ? (
+                  <CountUp value={data.projectRank} prefix="#" duration={1050} />
+                ) : (
+                  <>
+                    <CountUp value={activeDays} duration={900} />
+                    {activeDays !== null && <small>{'@i18n:profile.boinc.daysUnit@'}</small>}
+                  </>
+                )}
               </strong>
             </div>
             <div className="bento-metric">
               <span className="bento-metric-label">
                 {data.last28Credit !== null
                   ? '@i18n:profile.boinc.last28d@'
-                  : '@i18n:profile.boinc.globalRank@'}
+                  : data.globalRank !== null
+                    ? '@i18n:profile.boinc.globalRank@'
+                    : '@i18n:profile.boinc.nodeId@'}
               </span>
               <strong className="bento-metric-value" data-i18n="off">
                 {data.last28Credit !== null ? (
                   <CountUp value={data.last28Credit} prefix="+" duration={1050} />
-                ) : (
+                ) : data.globalRank !== null ? (
                   <CountUp value={data.globalRank} prefix="#" duration={1050} />
+                ) : (
+                  <CountUp value={Number.isFinite(userIdNum) ? userIdNum : null} prefix="#" duration={950} localeFormat={false} />
                 )}
               </strong>
             </div>
@@ -147,9 +147,6 @@ export default function BoincLiveCard({ initialData }: { initialData: BoincStats
             </span>
 
             <div className="bento-boinc-links">
-              <span className="bento-sync-time">
-                <time data-i18n="off">{formatSyncTime(data.lastCreditAt || data.fetchedAt)}</time>
-              </span>
               <a
                 className="bento-boinc-ext"
                 href={data.profileUrl}

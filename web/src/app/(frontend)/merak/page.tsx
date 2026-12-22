@@ -41,6 +41,11 @@ const earthProjection = geoOrthographic()
   .translate([42, 34])
   .scale(22)
 const earthLandPath = geoPath(earthProjection)(earthLand) || ''
+const earthMiniProjection = geoOrthographic()
+  .rotate([-115, -24])
+  .translate([12, 12])
+  .scale(10.5)
+const earthMiniLandPath = geoPath(earthMiniProjection)(earthLand) || ''
 
 export const dynamic = 'force-dynamic'
 
@@ -231,121 +236,185 @@ export default async function ProfilePage() {
 
           {/* Flighty / Jumpseat Passport Card */}
           <Link className="bento-card bento-flights" href="/flights" aria-label="@i18n:profile.flights.title@">
-            <div className="bento-passport-head">
-              <strong>{'@i18n:profile.flights.passportTitle@'}</strong>
-              <span>{'@i18n:profile.flights.passportSub@'}</span>
-            </div>
-
             {(() => {
               const earthLaps = flightStats.totalKm / 40075
+              const moonRatio = flightStats.totalKm / 384400
+              const earthPct = Math.max(8, Math.min(100, earthLaps * 100))
+              const moonPct = Math.max(6, Math.min(100, moonRatio * 100))
+              const earthText = earthLaps >= 1 ? earthLaps.toFixed(1) : earthLaps.toFixed(2)
+              const moonText = moonRatio >= 0.1 ? moonRatio.toFixed(1) : moonRatio.toFixed(2)
               const lapProgress = Math.max(0.1, Math.min(1, earthLaps >= 1 ? earthLaps % 1 || 1 : earthLaps))
-              // Half-ellipse front arc length for rx=36, ry=11 is ~82 units
               const frontArcLen = 84
               const frontProgress = Math.min(1, lapProgress * 2)
               const dashOffset = Math.round(frontArcLen * (1 - frontProgress))
               return (
-                <div className="bento-passport-main">
-                  <div className="bento-passport-col">
-                    <span className="bento-passport-label" data-i18n="off">FLIGHTS</span>
-                    <strong className="bento-passport-big" data-i18n="off">
-                      <CountUp value={flightStats.count} duration={1100} />
-                    </strong>
-                  </div>
-                  <div className="bento-passport-col">
-                    <span className="bento-passport-label" data-i18n="off">DISTANCE</span>
-                    <strong className="bento-passport-big" data-i18n="off">
-                      <CountUp value={Math.round(flightStats.totalKm)} duration={2300} />
-                      <small>km</small>
-                    </strong>
-                    <span className="bento-passport-hint">
-                      {'@i18n:profile.flights.aroundWorld@'}{' '}
-                      <b data-i18n="off">{earthLaps.toFixed(2)}</b>{' '}
-                      {'@i18n:profile.flights.laps@'}
-                    </span>
-                  </div>
-                  <div className="bento-passport-globe" aria-hidden="true">
-                    <svg className="bento-earth-svg" viewBox="0 0 84 68">
-                      <defs>
-                        <clipPath id="bento-globe-clip">
-                          <circle cx="42" cy="34" r="21.5" />
-                        </clipPath>
-                        <radialGradient id="bento-ocean-grad" cx="34%" cy="28%" r="74%">
-                          <stop offset="0%" stopColor="#67d1ff" />
-                          <stop offset="50%" stopColor="#2563eb" />
-                          <stop offset="100%" stopColor="#0b1f5c" />
-                        </radialGradient>
-                        <linearGradient id="bento-land-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#86efac" />
-                          <stop offset="100%" stopColor="#16a34a" />
-                        </linearGradient>
-                        <radialGradient id="bento-globe-shade" cx="30%" cy="26%" r="72%">
-                          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
-                          <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
-                          <stop offset="88%" stopColor="#020617" stopOpacity="0.34" />
-                          <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.22" />
-                        </radialGradient>
-                      </defs>
+                <>
+                  <div className="bento-passport-head">
+                    <div className="bento-passport-title">
+                      <strong>{'@i18n:profile.flights.passportTitle@'}</strong>
+                      <span>{'@i18n:profile.flights.passportSub@'}</span>
+                    </div>
+                    <div className="bento-passport-globe" aria-hidden="true">
+                      <svg className="bento-earth-svg" viewBox="0 0 84 68">
+                        <defs>
+                          <clipPath id="bento-globe-clip">
+                            <circle cx="42" cy="34" r="21.5" />
+                          </clipPath>
+                          <radialGradient id="bento-ocean-grad" cx="34%" cy="28%" r="74%">
+                            <stop offset="0%" stopColor="#67d1ff" />
+                            <stop offset="50%" stopColor="#2563eb" />
+                            <stop offset="100%" stopColor="#0b1f5c" />
+                          </radialGradient>
+                          <linearGradient id="bento-land-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#86efac" />
+                            <stop offset="100%" stopColor="#16a34a" />
+                          </linearGradient>
+                          <radialGradient id="bento-globe-shade" cx="30%" cy="26%" r="72%">
+                            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
+                            <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
+                            <stop offset="88%" stopColor="#020617" stopOpacity="0.34" />
+                            <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.22" />
+                          </radialGradient>
+                        </defs>
 
-                      {/* 1. Back half of orbital ellipse + back-pass dot (physically BEHIND Earth) */}
-                      <g transform="translate(42 34) rotate(-18)">
-                        <path className="bento-orbit-back" d="M -36 0 A 36 11 0 0 1 36 0" />
-                        <circle className="bento-orbit-dot" r="2.2" fill="#ffffff" opacity="0">
-                          <animateMotion
-                            dur="7.5s"
-                            repeatCount="indefinite"
-                            keyPoints="0;0;1"
-                            keyTimes="0;0.5;1"
-                            calcMode="linear"
-                            path="M 36 0 A 36 11 0 0 0 -36 0"
-                          />
-                          <animate
-                            attributeName="opacity"
-                            dur="7.5s"
-                            repeatCount="indefinite"
-                            values="0;0;0.85;0.85;0"
-                            keyTimes="0;0.495;0.505;0.995;1"
-                          />
-                        </circle>
-                      </g>
+                        {/* 1. Back half of orbital ellipse + back-pass dot (physically BEHIND Earth) */}
+                        <g transform="translate(42 34) rotate(-18)">
+                          <path className="bento-orbit-back" d="M -36 0 A 36 11 0 0 1 36 0" />
+                          <circle className="bento-orbit-dot" r="2.2" fill="#ffffff" opacity="0">
+                            <animateMotion
+                              dur="7.5s"
+                              repeatCount="indefinite"
+                              keyPoints="0;0;1"
+                              keyTimes="0;0.5;1"
+                              calcMode="linear"
+                              path="M 36 0 A 36 11 0 0 0 -36 0"
+                            />
+                            <animate
+                              attributeName="opacity"
+                              dur="7.5s"
+                              repeatCount="indefinite"
+                              values="0;0;0.85;0.85;0"
+                              keyTimes="0;0.495;0.505;0.995;1"
+                            />
+                          </circle>
+                        </g>
 
-                      {/* 2. Real 3D Orthographic Earth Globe */}
-                      <circle cx="42" cy="34" r="21.5" fill="url(#bento-ocean-grad)" />
-                      <g clipPath="url(#bento-globe-clip)">
-                        <path d={earthLandPath} fill="url(#bento-land-grad)" opacity="0.94" />
-                      </g>
-                      <circle cx="42" cy="34" r="21.5" fill="url(#bento-globe-shade)" />
+                        {/* 2. Real 3D Orthographic Earth Globe */}
+                        <circle cx="42" cy="34" r="21.5" fill="url(#bento-ocean-grad)" />
+                        <g clipPath="url(#bento-globe-clip)">
+                          <path d={earthLandPath} fill="url(#bento-land-grad)" opacity="0.94" />
+                        </g>
+                        <circle cx="42" cy="34" r="21.5" fill="url(#bento-globe-shade)" />
 
-                      {/* 3. Front half of orbital ellipse + progress arc + front-pass dot (physically IN FRONT of Earth) */}
-                      <g transform="translate(42 34) rotate(-18)">
-                        <path className="bento-orbit-track" d="M 36 0 A 36 11 0 0 1 -36 0" />
-                        <path
-                          className="bento-orbit-progress"
-                          d="M -36 0 A 36 11 0 0 0 36 0"
-                          stroke="#7dd3fc"
-                          strokeDasharray={frontArcLen}
-                          style={{ '--orbit-offset': dashOffset } as React.CSSProperties}
-                        />
-                        <circle className="bento-orbit-dot" r="2.2" fill="#ffffff">
-                          <animateMotion
-                            dur="7.5s"
-                            repeatCount="indefinite"
-                            keyPoints="0;1;1"
-                            keyTimes="0;0.5;1"
-                            calcMode="linear"
-                            path="M -36 0 A 36 11 0 0 0 36 0"
+                        {/* 3. Front half of orbital ellipse + progress arc + front-pass dot (physically IN FRONT of Earth) */}
+                        <g transform="translate(42 34) rotate(-18)">
+                          <path className="bento-orbit-track" d="M 36 0 A 36 11 0 0 1 -36 0" />
+                          <path
+                            className="bento-orbit-progress"
+                            d="M -36 0 A 36 11 0 0 0 36 0"
+                            stroke="#7dd3fc"
+                            strokeDasharray={frontArcLen}
+                            style={{ '--orbit-offset': dashOffset } as React.CSSProperties}
                           />
-                          <animate
-                            attributeName="opacity"
-                            dur="7.5s"
-                            repeatCount="indefinite"
-                            values="1;1;0;0"
-                            keyTimes="0;0.495;0.505;1"
-                          />
-                        </circle>
-                      </g>
-                    </svg>
+                          <circle className="bento-orbit-dot" r="2.2" fill="#ffffff">
+                            <animateMotion
+                              dur="7.5s"
+                              repeatCount="indefinite"
+                              keyPoints="0;1;1"
+                              keyTimes="0;0.5;1"
+                              calcMode="linear"
+                              path="M -36 0 A 36 11 0 0 0 36 0"
+                            />
+                            <animate
+                              attributeName="opacity"
+                              dur="7.5s"
+                              repeatCount="indefinite"
+                              values="1;1;0;0"
+                              keyTimes="0;0.495;0.505;1"
+                            />
+                          </circle>
+                        </g>
+                      </svg>
+                    </div>
                   </div>
-                </div>
+
+                  <div className="bento-passport-main">
+                    <div className="bento-passport-col">
+                      <span className="bento-passport-label" data-i18n="off">FLIGHTS</span>
+                      <strong className="bento-passport-big" data-i18n="off">
+                        <CountUp value={flightStats.count} duration={1100} />
+                      </strong>
+                    </div>
+                    <div className="bento-passport-col">
+                      <span className="bento-passport-label" data-i18n="off">DISTANCE</span>
+                      <strong className="bento-passport-big" data-i18n="off">
+                        <CountUp value={Math.round(flightStats.totalKm)} duration={2300} />
+                        <small>km</small>
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="bento-celestial-bars">
+                    <div className="bento-celestial-bar">
+                      <span className="bento-celestial-fill" style={{ width: `${earthPct.toFixed(1)}%` }} aria-hidden="true" />
+                      <span className="bento-celestial-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <defs>
+                            <clipPath id="bento-mini-earth-clip">
+                              <circle cx="12" cy="12" r="10.4" />
+                            </clipPath>
+                            <radialGradient id="bento-mini-ocean" cx="34%" cy="28%" r="74%">
+                              <stop offset="0%" stopColor="#67d1ff" />
+                              <stop offset="52%" stopColor="#2563eb" />
+                              <stop offset="100%" stopColor="#0b1f5c" />
+                            </radialGradient>
+                            <linearGradient id="bento-mini-land" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#86efac" />
+                              <stop offset="100%" stopColor="#16a34a" />
+                            </linearGradient>
+                            <radialGradient id="bento-mini-shade" cx="30%" cy="26%" r="72%">
+                              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.24" />
+                              <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
+                              <stop offset="88%" stopColor="#020617" stopOpacity="0.32" />
+                              <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.25" />
+                            </radialGradient>
+                          </defs>
+                          <circle cx="12" cy="12" r="10.4" fill="url(#bento-mini-ocean)" />
+                          <g clipPath="url(#bento-mini-earth-clip)">
+                            <path d={earthMiniLandPath} fill="url(#bento-mini-land)" opacity="0.95" />
+                          </g>
+                          <circle cx="12" cy="12" r="10.4" fill="url(#bento-mini-shade)" />
+                        </svg>
+                      </span>
+                      <span className="bento-celestial-text">
+                        <b data-i18n="off">{earthText}x</b> {'@i18n:profile.flights.aroundWorld@'}
+                      </span>
+                    </div>
+
+                    <div className="bento-celestial-bar">
+                      <span className="bento-celestial-fill" style={{ width: `${moonPct.toFixed(1)}%` }} aria-hidden="true" />
+                      <span className="bento-celestial-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <defs>
+                            <radialGradient id="bento-mini-moon" cx="32%" cy="28%" r="74%">
+                              <stop offset="0%" stopColor="#f8fafc" />
+                              <stop offset="55%" stopColor="#cbd5e1" />
+                              <stop offset="100%" stopColor="#64748b" />
+                            </radialGradient>
+                          </defs>
+                          <circle cx="12" cy="12" r="10.4" fill="url(#bento-mini-moon)" />
+                          <circle cx="8.4" cy="9.2" r="2.2" fill="#64748b" opacity="0.45" />
+                          <circle cx="15.2" cy="8.4" r="1.4" fill="#64748b" opacity="0.38" />
+                          <circle cx="13.8" cy="15.2" r="2.5" fill="#475569" opacity="0.42" />
+                          <circle cx="7.8" cy="15.4" r="1.1" fill="#475569" opacity="0.35" />
+                        </svg>
+                      </span>
+                      <span className="bento-celestial-text">
+                        <b data-i18n="off">{moonText}x</b> {'@i18n:profile.flights.toMoon@'}
+                      </span>
+                    </div>
+                  </div>
+                </>
               )
             })()}
 

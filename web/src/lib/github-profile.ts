@@ -150,6 +150,28 @@ async function fetchText(url: string, timeoutMs: number): Promise<string> {
   return res.text()
 }
 
+export function parseJogruberContributionsJson(data: unknown): {
+  totalContributions: number | null
+  contributions: GitHubContributionDay[]
+} {
+  if (!data || typeof data !== 'object') return { totalContributions: null, contributions: [] }
+  const raw = data as { total?: Record<string, unknown>; contributions?: unknown }
+  const list = Array.isArray(raw.contributions) ? raw.contributions : []
+  const days: GitHubContributionDay[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const d = item as { date?: unknown; level?: unknown }
+    if (typeof d.date === 'string' && typeof d.level === 'number' && d.level >= 0 && d.level <= 4) {
+      days.push({ date: d.date, level: Math.round(d.level) as 0 | 1 | 2 | 3 | 4 })
+    }
+  }
+  const totalLast = raw.total && typeof raw.total.lastYear === 'number' ? raw.total.lastYear : null
+  return {
+    totalContributions: totalLast,
+    contributions: days.slice(-112),
+  }
+}
+
 export async function fetchGitHubProfile(options: {
   refresh?: boolean
   timeoutMs?: number
@@ -162,22 +184,41 @@ export async function fetchGitHubProfile(options: {
   }
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const contribTimeoutMs = options.timeoutMs ?? Math.max(timeoutMs, 8500)
   const loader = options.fetcher ?? fetchJson
   const htmlLoader = options.textFetcher ?? fetchText
 
   try {
-    const [userRes, reposRes, contribRes] = await Promise.allSettled([
+    const [userRes, reposRes, contribHtmlRes, contribJsonRes] = await Promise.allSettled([
       loader(`https://api.github.com/users/${GITHUB_USERNAME}`, timeoutMs),
       loader(`https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=pushed&per_page=10`, timeoutMs),
-      htmlLoader(`https://github.com/users/${GITHUB_USERNAME}/contributions`, timeoutMs),
+      htmlLoader(`https://github.com/users/${GITHUB_USERNAME}/contributions`, contribTimeoutMs),
+      loader(`https://github-contributions-api.jogruber.de/v4/${GITHUB_USERNAME}?y=last`, contribTimeoutMs),
     ])
 
     const userJson = userRes.status === 'fulfilled' ? userRes.value : null
     const reposJson = reposRes.status === 'fulfilled' ? reposRes.value : []
-    const contribHtml = contribRes.status === 'fulfilled' ? contribRes.value : ''
+    const contribHtml = contribHtmlRes.status === 'fulfilled' ? contribHtmlRes.value : ''
 
     const parsed = parseGitHubPayloads(userJson, reposJson, contribHtml, now)
     if (!parsed) throw new Error('Invalid GitHub response')
+
+    // Fallback to jogruber JSON API if github.com HTML timed out (common from mainland China servers)
+    if (parsed.contributions.length === 0 && contribJsonRes.status === 'fulfilled') {
+      const alt = parseJogruberContributionsJson(contribJsonRes.value)
+      if (alt.contributions.length > 0) {
+        parsed.contributions = alt.contributions
+        if (parsed.totalContributions === null) parsed.totalContributions = alt.totalContributions
+      }
+    }
+    // Preserve last known good heatmap if both contribution upstreams momentarily fail
+    if (parsed.contributions.length === 0 && cachedGithub?.payload.contributions.length) {
+      parsed.contributions = cachedGithub.payload.contributions
+      if (parsed.totalContributions === null) {
+        parsed.totalContributions = cachedGithub.payload.totalContributions
+      }
+    }
+
     cachedGithub = { fetchedAtMs: now, payload: parsed }
     return parsed
   } catch {
