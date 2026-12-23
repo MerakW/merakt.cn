@@ -1747,7 +1747,18 @@ export const chinese = {
   "profile.flights.laps": "圈",
   "profile.flights.allStats": "全部飞行统计",
   "profile.paddock.liveGreen": "绿旗运行中",
-  "profile.paddock.livePit": "进站维护中"
+  "profile.paddock.livePit": "进站维护中",
+  "profile.keynote.kwDigital": "数码",
+  "profile.keynote.kwPhoto": "摄影",
+  "profile.keynote.kwWmls": "WMLS",
+  "profile.keynote.kwTravel": "旅行",
+  "profile.keynote.mottoMain": "無限進步",
+  "profile.keynote.avPrefix": "民用航空",
+  "profile.keynote.avSuffix": "爱好者",
+  "profile.keynote.f1Prefix": "Tifosi",
+  "profile.keynote.f1Suffix": "法拉利车迷",
+  "ui.aboutFurryPhoto": "关于页 Furry 展示图",
+  "ui.aboutFurryPhotoHelp": "用于 /merak 关于页的 Furry 照片预览卡片，未设置时默认展示最新一期毛五照片。"
 }
 
 export type MessageKey = keyof typeof chinese

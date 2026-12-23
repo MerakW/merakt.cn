@@ -1,5 +1,6 @@
 import BentoHeroCard from '@/components/BentoHeroCard'
 import BoincLiveCard from '@/components/BoincLiveCard'
+import CelestialProgressBars from '@/components/CelestialProgressBars'
 import Comms from '@/components/Comms'
 import CountUp from '@/components/CountUp'
 import GitHubLiveCard from '@/components/GitHubLiveCard'
@@ -121,8 +122,8 @@ export default async function ProfilePage() {
       }
     }),
     getManualLocation(),
-    readThroughCache(`site:settings:${envKey}`, 30_000, () =>
-      payload.findGlobal({ slug: 'site-settings', overrideAccess: false, depth: 0 }),
+    readThroughCache(`site:settings:merak:${envKey}`, 30_000, () =>
+      payload.findGlobal({ slug: 'site-settings', overrideAccess: false, depth: 1 }),
     ),
   ])
   const commitShort = (process.env.NEXT_PUBLIC_COMMIT_SHA || '').slice(0, 7).toUpperCase() || 'LOCAL'
@@ -144,6 +145,27 @@ export default async function ProfilePage() {
         })),
     )
     .slice(0, 3)
+
+  const configuredFurryMedia = (siteSettings as unknown as Record<string, unknown> | null)?.aboutFurryPhoto as
+    | { url?: string | null; alt?: string | null; focalX?: number | null; focalY?: number | null }
+    | null
+    | undefined
+  const furryShowcasePhoto =
+    configuredFurryMedia && typeof configuredFurryMedia === 'object' && configuredFurryMedia.url
+      ? {
+          src: imageURL(configuredFurryMedia.url),
+          alt: configuredFurryMedia.alt || 'Furry',
+          focalX: configuredFurryMedia.focalX ?? 50,
+          focalY: configuredFurryMedia.focalY ?? 22,
+        }
+      : previewPhotos[0]
+        ? {
+            src: previewPhotos[0].src,
+            alt: previewPhotos[0].alt || 'Furry',
+            focalX: previewPhotos[0].focalX,
+            focalY: Math.min(previewPhotos[0].focalY, 24),
+          }
+        : null
 
   const hasEvents = events.upcoming.length > 0 || events.past.length > 0
   const latestNote = translatedNote(notes.docs[0], locale)
@@ -354,74 +376,13 @@ export default async function ProfilePage() {
                     </div>
                   </div>
 
-                  <div className="bento-celestial-bars">
-                    <div className="bento-celestial-bar">
-                      <span
-                        className="bento-celestial-fill"
-                        style={{ '--fill-pct': `${earthPct.toFixed(1)}%` } as React.CSSProperties}
-                        aria-hidden="true"
-                      />
-                      <span className="bento-celestial-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                          <defs>
-                            <clipPath id="bento-mini-earth-clip">
-                              <circle cx="12" cy="12" r="10.4" />
-                            </clipPath>
-                            <radialGradient id="bento-mini-ocean" cx="34%" cy="28%" r="74%">
-                              <stop offset="0%" stopColor="#67d1ff" />
-                              <stop offset="52%" stopColor="#2563eb" />
-                              <stop offset="100%" stopColor="#0b1f5c" />
-                            </radialGradient>
-                            <linearGradient id="bento-mini-land" x1="0%" y1="0%" x2="100%" y2="100%">
-                              <stop offset="0%" stopColor="#86efac" />
-                              <stop offset="100%" stopColor="#16a34a" />
-                            </linearGradient>
-                            <radialGradient id="bento-mini-shade" cx="30%" cy="26%" r="72%">
-                              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.24" />
-                              <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
-                              <stop offset="88%" stopColor="#020617" stopOpacity="0.32" />
-                              <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.25" />
-                            </radialGradient>
-                          </defs>
-                          <circle cx="12" cy="12" r="10.4" fill="url(#bento-mini-ocean)" />
-                          <g clipPath="url(#bento-mini-earth-clip)">
-                            <path d={earthMiniLandPath} fill="url(#bento-mini-land)" opacity="0.95" />
-                          </g>
-                          <circle cx="12" cy="12" r="10.4" fill="url(#bento-mini-shade)" />
-                        </svg>
-                      </span>
-                      <span className="bento-celestial-text">
-                        <b data-i18n="off">{earthText}x</b> {'@i18n:profile.flights.aroundWorld@'}
-                      </span>
-                    </div>
-
-                    <div className="bento-celestial-bar">
-                      <span
-                        className="bento-celestial-fill bento-celestial-fill-2"
-                        style={{ '--fill-pct': `${moonPct.toFixed(1)}%` } as React.CSSProperties}
-                        aria-hidden="true"
-                      />
-                      <span className="bento-celestial-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                          <defs>
-                            <radialGradient id="bento-mini-moon" cx="32%" cy="28%" r="74%">
-                              <stop offset="0%" stopColor="#f8fafc" />
-                              <stop offset="55%" stopColor="#cbd5e1" />
-                              <stop offset="100%" stopColor="#64748b" />
-                            </radialGradient>
-                          </defs>
-                          <circle cx="12" cy="12" r="10.4" fill="url(#bento-mini-moon)" />
-                          <circle cx="8.4" cy="9.2" r="2.2" fill="#64748b" opacity="0.45" />
-                          <circle cx="15.2" cy="8.4" r="1.4" fill="#64748b" opacity="0.38" />
-                          <circle cx="13.8" cy="15.2" r="2.5" fill="#475569" opacity="0.42" />
-                          <circle cx="7.8" cy="15.4" r="1.1" fill="#475569" opacity="0.35" />
-                        </svg>
-                      </span>
-                      <span className="bento-celestial-text">
-                        <b data-i18n="off">{moonText}x</b> {'@i18n:profile.flights.toMoon@'}
-                      </span>
-                    </div>
-                  </div>
+                  <CelestialProgressBars
+                    earthPct={earthPct}
+                    moonPct={moonPct}
+                    earthText={earthText}
+                    moonText={moonText}
+                    earthMiniLandPath={earthMiniLandPath}
+                  />
                 </>
               )
             })()}
@@ -473,6 +434,148 @@ export default async function ProfilePage() {
               ))}
             </div>
           </Link>
+
+          {/* Apple Keynote Personality Bento Row (distinct non-overlapping facets) */}
+          <section className="bento-interests-mosaic" aria-label={profile.interestsHeading}>
+            {/* Col 1-2 (2 rows): 4 Emoji Keyword Stack */}
+            <div className="bento-micro bento-micro-words">
+              <div className="bento-word-row">
+                <strong className="kw-cobalt">{'@i18n:profile.keynote.kwDigital@'}</strong>
+                <span className="bento-word-emoji" aria-hidden="true">📱</span>
+              </div>
+              <div className="bento-word-row">
+                <strong className="kw-amber">{'@i18n:profile.keynote.kwPhoto@'}</strong>
+                <span className="bento-word-emoji" aria-hidden="true">📷</span>
+              </div>
+              <div className="bento-word-row">
+                <strong className="kw-tech" data-i18n="off">WMLS</strong>
+                <span className="bento-word-emoji" aria-hidden="true">🥕</span>
+              </div>
+              <div className="bento-word-row">
+                <strong className="kw-sky">{'@i18n:profile.keynote.kwTravel@'}</strong>
+                <span className="bento-word-emoji" aria-hidden="true">🎒</span>
+              </div>
+            </div>
+
+            {/* Col 3-5 (2 rows): Expanded Furry Photo Preview Tile (Admin-configurable via SiteSettings.aboutFurryPhoto) */}
+            <Link className="bento-micro bento-micro-furry" href="/fursuitfriday" aria-label="Furry">
+              {furryShowcasePhoto && (
+                <img
+                  src={furryShowcasePhoto.src}
+                  alt={furryShowcasePhoto.alt}
+                  loading="lazy"
+                  decoding="async"
+                  style={{ objectPosition: `${furryShowcasePhoto.focalX}% ${furryShowcasePhoto.focalY}%` }}
+                />
+              )}
+              <span className="bento-furry-veil" aria-hidden="true" />
+              <span className="bento-furry-arrow" aria-hidden="true">↗</span>
+              <strong className="bento-furry-title" data-i18n="off">Furry</strong>
+            </Link>
+
+            {/* Col 6-9 (row 1): Aviation Bold Statement Strip with Detailed Apron Stand Blueprint */}
+            <div className="bento-micro bento-micro-strip bento-strip-av">
+              <svg className="bento-apron-bg" viewBox="0 0 460 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <defs>
+                  <radialGradient id="apron-text-mask" cx="50%" cy="50%" r="44%">
+                    <stop offset="0%" stopColor="black" stopOpacity="0.18" />
+                    <stop offset="68%" stopColor="white" stopOpacity="0.72" />
+                    <stop offset="100%" stopColor="white" stopOpacity="1" />
+                  </radialGradient>
+                  <mask id="apron-fade">
+                    <rect width="460" height="100" fill="url(#apron-text-mask)" />
+                  </mask>
+                </defs>
+                <g mask="url(#apron-fade)">
+                  {/* Concrete apron slab joints */}
+                  <g stroke="currentColor" strokeWidth="0.6" opacity="0.16">
+                    <path d="M0 25H460M0 50H460M0 75H460M46 0V100M92 0V100M138 0V100M184 0V100M230 0V100M276 0V100M322 0V100M368 0V100M414 0V100" />
+                  </g>
+                  {/* Equipment Restraint Area (ERA) double-dashed safety envelope */}
+                  <path
+                    d="M36 12 H392 L418 32 V68 L392 88 H36 Q24 88 24 76 V24 Q24 12 36 12 Z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeDasharray="6 4"
+                    opacity="0.34"
+                  />
+                  {/* Taxiway lead-in double centerline curving into stand */}
+                  <path d="M0 84 Q56 84 96 50 L364 50" fill="none" stroke="currentColor" strokeWidth="2" opacity="0.38" />
+                  <path d="M0 84 Q56 84 96 50 L364 50" fill="none" stroke="currentColor" strokeWidth="0.7" strokeDasharray="3 3" opacity="0.55" />
+                  {/* Multi-aircraft nose-wheel stop bars with type stencils */}
+                  <g stroke="currentColor" strokeWidth="1.3" opacity="0.44">
+                    <path d="M276 41V59 M304 39V61 M334 36V64" />
+                  </g>
+                  <g fill="currentColor" fontSize="6.5" fontFamily="monospace" fontWeight="600" opacity="0.44">
+                    <text x="268" y="37">A320</text>
+                    <text x="296" y="35">B738</text>
+                    <text x="326" y="32">B77W</text>
+                  </g>
+                  {/* Whisper-soft top-down parked airliner blueprint silhouette */}
+                  <path
+                    d="M326 50 c-6-3-16-4-28-4 h-36 l-30-32 h-9 l15 32 h-32 l-12-13 h-6 l6 17 l-6 17 h6 l12-13 h32 l-15 32 h9 l30-32 h36 c12 0 22-1 28-4 z"
+                    fill="currentColor"
+                    opacity="0.09"
+                    stroke="currentColor"
+                    strokeWidth="0.9"
+                    strokeOpacity="0.26"
+                  />
+                  {/* Passenger Boarding Bridge (PBB / Jetbridge) arm docked to L1 */}
+                  <g stroke="currentColor" fill="none" opacity="0.36">
+                    <rect x="336" y="6" width="22" height="10" rx="2" strokeWidth="1" />
+                    <path d="M342 16 L312 39" strokeWidth="3.2" strokeLinecap="round" opacity="0.45" />
+                    <path d="M342 16 L312 39" strokeWidth="1.2" strokeDasharray="2 2" />
+                    <circle cx="312" cy="39" r="3" fill="currentColor" opacity="0.4" />
+                  </g>
+                  {/* Ramp stand number & taxiway designation */}
+                  <rect x="382" y="39" width="28" height="22" rx="3" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.38" />
+                  <text x="396" y="54" textAnchor="middle" fill="currentColor" fontSize="11.5" fontWeight="700" fontFamily="monospace" opacity="0.46">51</text>
+                  <text x="40" y="25" fill="currentColor" fontSize="7" fontFamily="monospace" fontWeight="600" letterSpacing="1.2" opacity="0.38">APRON · ZSHC</text>
+                </g>
+              </svg>
+              <span className="bento-strip-glyph kw-sky" aria-hidden="true">
+                <PlaneIcon />
+              </span>
+              <h3>
+                <em className="kw-sky">{'@i18n:profile.keynote.avPrefix@'}</em>
+                {'@i18n:profile.keynote.avSuffix@'}
+              </h3>
+            </div>
+
+            {/* Col 6-9 (row 2): F1 Tifosi Bold Statement Strip with Official Formula 1 SVG (inline, zero broken-CDN risk) */}
+            <div className="bento-micro bento-micro-strip bento-strip-f1">
+              <svg className="bento-f1-logo" viewBox="0 0 120 30" fill="none" aria-hidden="true">
+                <path
+                  d="M101.086812,30 L101.711812,30 L101.711812,27.106875 L101.722437,27.106875 L102.761812,30 L103.302437,30 L104.341812,27.106875 L104.352437,27.106875 L104.352437,30 L104.977437,30 L104.977437,26.25125 L104.063687,26.25125 L103.055562,29.18625 L103.044937,29.18625 L102.011187,26.25125 L101.086812,26.25125 L101.086812,30 Z M97.6274375,26.818125 L98.8136875,26.818125 L98.8136875,30 L99.4699375,30 L99.4699375,26.818125 L100.661812,26.818125 L100.661812,26.25125 L97.6274375,26.25125 L97.6274375,26.818125 Z M89.9999375,30 L119.999937,0 L101.943687,0 L71.9443125,30 L89.9999375,30 Z M85.6986875,13.065 L49.3818125,13.065 C38.3136875,13.065 36.3768125,13.651875 31.6361875,18.3925 C27.2024375,22.82625 20.0005625,30 20.0005625,30 L35.7324375,30 L39.4855625,26.246875 C41.9530625,23.779375 43.2255625,23.52375 48.4068125,23.52375 L75.2405625,23.52375 L85.6986875,13.065 Z M31.1518125,16.253125 C27.8774375,19.3425 20.7530625,26.263125 16.9130625,30 L-6.25e-05,30 C-6.25e-05,30 13.5524375,16.486875 21.0849375,9.0725 C28.8455625,1.685 32.7143125,0 46.9486875,0 L98.7643125,0 L87.5449375,11.21875 L48.0011875,11.21875 C37.9993125,11.21875 35.7518125,11.911875 31.1518125,16.253125 Z"
+                  fill="#EE0000"
+                />
+              </svg>
+              <h3>
+                <em className="kw-ferrari">{'@i18n:profile.keynote.f1Prefix@'}</em>
+                {' · '}
+                {'@i18n:profile.keynote.f1Suffix@'}
+              </h3>
+            </div>
+
+            {/* Col 10-12 (2 rows): Dynamic Sunset Aurora Infinite Progress Banner */}
+            <div className="bento-micro bento-micro-sky">
+              <div className="bento-sky-aurora" aria-hidden="true">
+                <span className="bento-sky-orb bento-sky-orb-1" />
+                <span className="bento-sky-orb bento-sky-orb-2" />
+                <span className="bento-sky-orb bento-sky-orb-3" />
+              </div>
+              <div className="bento-micro-sky-content">
+                <div className="bento-micro-sky-brand">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 2.5 14.3 9.7 21.5 12 14.3 14.3 12 21.5 9.7 14.3 2.5 12 9.7 9.7 12 2.5Z" fill="currentColor" />
+                  </svg>
+                  <strong>{'@i18n:profile.keynote.mottoMain@'}</strong>
+                </div>
+                <span data-i18n="off">INFINITE PROGRESS</span>
+              </div>
+            </div>
+          </section>
 
           {/* Live Uptime Kuma Infrastructure Status */}
           <PaddockStatusCard initialData={paddockStatus} />
@@ -579,33 +682,33 @@ export default async function ProfilePage() {
           {/* Animated Starry Night Origin Card (Big Dipper · β UMa Merak) */}
           <section className="bento-card bento-origin" aria-labelledby="bento-origin-heading">
             <div className="bento-starfield" aria-hidden="true">
-              <svg className="bento-constellation" viewBox="0 0 420 210" preserveAspectRatio="xMidYMid slice">
+              <svg className="bento-constellation" viewBox="0 0 420 210" preserveAspectRatio="xMaxYMid meet">
                 {/* Ambient twinkling background stars */}
-                <circle className="bento-star s1" cx="38" cy="36" r="1.2" />
-                <circle className="bento-star s2" cx="92" cy="158" r="1.4" />
-                <circle className="bento-star s3" cx="152" cy="28" r="1.1" />
-                <circle className="bento-star s4" cx="212" cy="176" r="1.3" />
-                <circle className="bento-star s5" cx="274" cy="26" r="1.5" />
-                <circle className="bento-star s6" cx="348" cy="166" r="1.2" />
-                <circle className="bento-star s7" cx="392" cy="48" r="1.4" />
-                <circle className="bento-star s8" cx="64" cy="108" r="1.0" />
-                <circle className="bento-star s9" cx="188" cy="96" r="1.1" />
-                <circle className="bento-star s10" cx="318" cy="118" r="1.2" />
-                {/* Big Dipper (Ursa Major) constellation lines */}
+                <circle className="bento-star s1" cx="48" cy="34" r="1.1" />
+                <circle className="bento-star s2" cx="118" cy="142" r="1.2" />
+                <circle className="bento-star s3" cx="164" cy="24" r="1.1" />
+                <circle className="bento-star s4" cx="222" cy="168" r="1.2" />
+                <circle className="bento-star s5" cx="292" cy="22" r="1.4" />
+                <circle className="bento-star s6" cx="378" cy="160" r="1.2" />
+                <circle className="bento-star s7" cx="404" cy="38" r="1.3" />
+                <circle className="bento-star s8" cx="84" cy="96" r="1.0" />
+                <circle className="bento-star s9" cx="198" cy="108" r="1.0" />
+                <circle className="bento-star s10" cx="348" cy="134" r="1.1" />
+                {/* Big Dipper (Ursa Major) positioned safely in the unobstructed right-upper sky */}
                 <polyline
                   className="bento-dipper-line"
-                  points="132,76 176,66 218,80 256,96 266,138 326,144 342,96 256,96"
+                  points="196,60 236,52 272,64 304,78 312,114 366,118 380,76 304,78"
                 />
                 {/* 7 Big Dipper stars */}
-                <circle className="bento-dipper-star" cx="132" cy="76" r="2.2" />
-                <circle className="bento-dipper-star" cx="176" cy="66" r="2.4" />
-                <circle className="bento-dipper-star" cx="218" cy="80" r="2.4" />
-                <circle className="bento-dipper-star" cx="256" cy="96" r="2.1" />
-                <circle className="bento-dipper-star" cx="266" cy="138" r="2.3" />
-                <circle className="bento-dipper-star" cx="342" cy="96" r="2.6" />
+                <circle className="bento-dipper-star" cx="196" cy="60" r="2.1" />
+                <circle className="bento-dipper-star" cx="236" cy="52" r="2.3" />
+                <circle className="bento-dipper-star" cx="272" cy="64" r="2.3" />
+                <circle className="bento-dipper-star" cx="304" cy="78" r="2.1" />
+                <circle className="bento-dipper-star" cx="312" cy="114" r="2.2" />
+                <circle className="bento-dipper-star" cx="380" cy="76" r="2.5" />
                 {/* Merak (β Ursae Majoris · 天璇) highlighted */}
-                <circle className="bento-merak-halo" cx="326" cy="144" r="11" />
-                <circle className="bento-merak-star" cx="326" cy="144" r="3.6" />
+                <circle className="bento-merak-halo" cx="366" cy="118" r="10.5" />
+                <circle className="bento-merak-star" cx="366" cy="118" r="3.5" />
               </svg>
             </div>
             <div className="bento-origin-top">
@@ -630,22 +733,6 @@ export default async function ProfilePage() {
               <p className="bento-sub">{profile.findLead}</p>
             </div>
             <Comms />
-          </section>
-
-          {/* Interests 2x2 Tile */}
-          <section className="bento-card bento-interests" aria-labelledby="bento-interests-heading">
-            <h2 id="bento-interests-heading">{profile.interestsHeading}</h2>
-            <div className="bento-interests-grid">
-              {profile.interests.map(([name, description], i) => (
-                <article className="bento-interest-item" key={name}>
-                  <span className="bento-interest-icon" aria-hidden="true">
-                    {i === 1 ? <PlaneIcon /> : ['✦', '', '⌘', 'F1'][i]}
-                  </span>
-                  <h3>{name}</h3>
-                  <p>{description}</p>
-                </article>
-              ))}
-            </div>
           </section>
 
           {/* Workbench / Projects Tile */}

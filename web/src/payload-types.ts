@@ -1331,6 +1331,10 @@ export interface SiteSetting {
       }[]
     | null;
   heroImage?: (number | null) | Media;
+  /**
+   * Displayed in the Furry photo preview tile on /merak. Defaults to the latest Fursuit Friday photo when unset.
+   */
+  aboutFurryPhoto?: (number | null) | Media;
   featuredAlbum?: (number | null) | Album;
   pinnedPosts?: (number | Post)[] | null;
   showAstronix?: boolean | null;
@@ -1382,6 +1386,7 @@ export interface SiteSettingsSelect<T extends boolean = true> {
         id?: T;
       };
   heroImage?: T;
+  aboutFurryPhoto?: T;
   featuredAlbum?: T;
   pinnedPosts?: T;
   showAstronix?: T;

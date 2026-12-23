@@ -3,7 +3,7 @@ export const profile = {
   eyebrow: 'PERSONNEL FILE / MK-05',
   heading: "@i18n:ui.merakAlsoKnownAs@",
   lead: "@i18n:profile.lead@",
-  tags: ["@i18n:ui.hangzhou2@", 'Furry', 'Tifosi', "@i18n:ui.avgeek@"],
+  tags: ["@i18n:ui.hangzhou2@", 'Furry', 'Tifosi', "@i18n:ui.avgeek@", '🥕'],
   origin: "@i18n:profile.originHeading@",
   originText: "@i18n:profile.originText@",
   interestsHeading: "@i18n:ui.whatImInto@",

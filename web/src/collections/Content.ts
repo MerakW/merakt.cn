@@ -165,6 +165,13 @@ export const SiteSettings: GlobalConfig = {
       ],
     },
     { name: 'heroImage', label: "ui.heroImage", type: 'upload', relationTo: 'media' },
+    {
+      name: 'aboutFurryPhoto',
+      label: 'ui.aboutFurryPhoto',
+      type: 'upload',
+      relationTo: 'media',
+      admin: { description: 'ui.aboutFurryPhotoHelp' },
+    },
     { name: 'featuredAlbum', label: "ui.featuredAlbum", type: 'relationship', relationTo: 'albums' },
     { name: 'pinnedPosts', label: "ui.homePagePostOrder", type: 'relationship', relationTo: 'posts', hasMany: true, admin: { hidden: true } },
     { name: 'showAstronix', label: "ui.showAstronixLink", type: 'checkbox', defaultValue: false, admin: { hidden: true } },

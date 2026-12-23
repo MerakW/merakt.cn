@@ -1750,5 +1750,16 @@ export const english: Record<MessageKey, string> = {
   "profile.flights.laps": "x",
   "profile.flights.allStats": "All Flight Stats",
   "profile.paddock.liveGreen": "GREEN FLAG",
-  "profile.paddock.livePit": "IN PIT"
+  "profile.paddock.livePit": "IN PIT",
+  "profile.keynote.kwDigital": "Gadgets",
+  "profile.keynote.kwPhoto": "Photo",
+  "profile.keynote.kwWmls": "WMLS",
+  "profile.keynote.kwTravel": "Travel",
+  "profile.keynote.mottoMain": "KEEP MOVING",
+  "profile.keynote.avPrefix": "Aviation",
+  "profile.keynote.avSuffix": " Enthusiast",
+  "profile.keynote.f1Prefix": "Tifosi",
+  "profile.keynote.f1Suffix": "Scuderia Fan",
+  "ui.aboutFurryPhoto": "About page Furry showcase photo",
+  "ui.aboutFurryPhotoHelp": "Displayed in the Furry photo preview tile on /merak. Defaults to the latest Fursuit Friday photo when unset."
 }

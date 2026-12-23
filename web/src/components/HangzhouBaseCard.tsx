@@ -70,7 +70,11 @@ export default function HangzhouBaseCard({
   return (
     <Localized>
       <div className="bento-base-stack">
-        <section className="bento-card bento-mini bento-clock-card" aria-label="@i18n:profile.base.localTime@">
+        <section
+          className="bento-card bento-mini bento-clock-card"
+          data-day={clock.isDay ? 'true' : 'false'}
+          aria-label="@i18n:profile.base.localTime@"
+        >
           <div className="bento-mini-top">
             <span className="bento-mini-label">{'@i18n:profile.base.localTime@'}</span>
             <span className="bento-day-badge" data-day={clock.isDay ? 'true' : 'false'}>
