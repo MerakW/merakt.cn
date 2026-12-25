@@ -18,7 +18,7 @@ import config from '@payload-config'
 import ArrowIcon from '@/components/ArrowIcon'
 import { IMAGE_CDN_ORIGIN, imageURL } from '@/lib/assets'
 import ThemeControl from '@/components/ThemeControl'
-import SiteNav from '@/components/SiteNav'
+import SiteNav, { SiteToolsProvider } from '@/components/SiteNav'
 import BetaBanner from '@/components/BetaBanner'
 import { isBeta, siteOrigin } from '@/lib/site-env'
 import { readThroughCache } from '@/lib/server-cache'
@@ -120,9 +120,11 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const structuredData = [websiteJsonLd(origin), personJsonLd(origin)]
   return <html className={`${barlow.variable} ${plex.variable}`} lang={locale} suppressHydrationWarning><head><style>{arrivalBootCSS}</style><script dangerouslySetInnerHTML={{__html:arrivalBootScript}}/>{IMAGE_CDN_ORIGIN && <link rel="preconnect" href={IMAGE_CDN_ORIGIN} crossOrigin="anonymous"/>}<link rel="preload" href={imageURL(useFormula1Woff2 ? '/fonts/Formula1-Black.woff2' : '/fonts/Formula1-Black.ttf')} as="font" type={useFormula1Woff2 ? 'font/woff2' : 'font/ttf'} crossOrigin="anonymous" fetchPriority="high"/><link rel="preload" href={imageURL(useFormula1Woff2 ? '/fonts/Formula1-Bold.woff2' : '/fonts/Formula1-Bold.ttf')} as="font" type={useFormula1Woff2 ? 'font/woff2' : 'font/ttf'} crossOrigin="anonymous"/><style dangerouslySetInnerHTML={{__html:formula1FontFaces}}/><script type="application/ld+json" dangerouslySetInnerHTML={{__html:serializeJsonLd(structuredData)}}/><script dangerouslySetInnerHTML={{__html:`try{var t=sessionStorage.getItem('merak-visit-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.telemetry=String(sessionStorage.getItem('merak-telemetry')==='true');sessionStorage.removeItem('merak-cockpit');if(sessionStorage.getItem('merak-flight-deck')==='1'){document.documentElement.dataset.cockpit='flight';document.documentElement.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}`}} /></head><body><BetaBanner /><SiteArrival /><LocaleProvider locale={locale}><Localized>
     <a className="skip-link" href="#main">{"@i18n:site.skipToContent@"}</a>
-    <header className="site-nav"><a className="brand" href="/" aria-label="@i18n:site.homeLabel@"><span className="brand-wings" aria-hidden="true">//</span><span className="brand-word">MERAK</span><span className="brand-caption">DIGITAL<br />PADDOCK</span></a><SiteNav /><div className="nav-tools"><RaceControl mode={settings.trackMode} forza={settings.forzaFerrari} /><ThemeControl /><LanguageControl adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} /></div></header>
+    <SiteToolsProvider tools={<><RaceControl mode={settings.trackMode} forza={settings.forzaFerrari} /><ThemeControl /><LanguageControl adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} /></>}>
+    <header className="site-nav"><a className="brand" href="/" aria-label="@i18n:site.homeLabel@"><span className="brand-wings" aria-hidden="true">//</span><span className="brand-word">MERAK</span><span className="brand-caption">DIGITAL<br />PADDOCK</span></a><SiteNav /></header>
     <FlightDeck />
     <main className="site-main" id="main" tabIndex={-1}>{children}</main>
+    </SiteToolsProvider>
     <TowerControlLoader latestFlight={latestFlight?.id?{id:latestFlight.id,number:latestFlight.flightNumber||""}:undefined} pitLane={pitLane.map(({tla,name,state,frequency,tyre})=>({tla,name,state,frequency,tyre}))} siteMeta={towerSiteMeta} isAdmin={Boolean(user)} adminStats={adminStats} adminLocaleCookie={`${payload.config.cookiePrefix}-lng`} />
     <TeamRadio note={latestNote} />
     <PaddockStandbyLoader latestFlight={standbyFlight} latestNote={standbyNote} />

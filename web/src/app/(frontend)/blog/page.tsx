@@ -1,3 +1,4 @@
+import LiquidGlassDock from '@/components/LiquidGlassDock'
 import { translatedMetadata } from '@/lib/i18n/server'
 import { getLocale } from '@/lib/i18n/server'
 import { translatedPost } from '@/lib/i18n/content'
@@ -49,6 +50,7 @@ export default async function BlogPage({
   return (
     <Localized>
     <div className="journal-page">
+      <LiquidGlassDock active="/blog" />
       <header className="journal-heading">
         <div className="journal-kicker-row">
           <p className="kicker">MERAK / LOGBOOK</p>

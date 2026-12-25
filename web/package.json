@@ -42,6 +42,8 @@
     "@payloadcms/richtext-lexical": "3.97.0",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.0.3",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "d3-geo": "3.1.1",
     "exif-reader": "2.0.3",
     "graphql": "16.14.2",
@@ -55,12 +57,14 @@
     "world-atlas": "2.0.2"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
     "@types/d3-geo": "3.1.1",
     "@types/node": "22.20.4",
     "@types/papaparse": "5.5.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/topojson-client": "3.1.5",
+    "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }

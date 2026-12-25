@@ -24,3 +24,20 @@
   .home-pass-stub{min-width:0}
   .home-pass-stub .home-pass-action{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 }
+
+/* Move only the floating controls. The header still reserves the same space. */
+.site-nav[data-retracted]:not(:has(.main-tabs[data-docked])) {
+  translate: 0 calc(-100% - 48px);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-nav {
+    --nav-motion: translate .32s cubic-bezier(.2,.8,.2,1), opacity .2s;
+  }
+  .site-nav[data-retracted] {
+    --nav-motion: translate .48s cubic-bezier(.32,.06,.26,1), opacity .42s ease-in-out;
+  }
+  .site-nav:not(:has(.main-tabs[data-docked])) {
+    transition: background .3s, border-color .3s, color .3s, var(--nav-motion);
+  }
+}
