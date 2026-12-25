@@ -1,0 +1,390 @@
+.flight-sheet {
+  --sheet-bg: #f8fbfe;
+  --sheet-ink: #142e4b;
+  --sheet-muted: #6e8298;
+  --sheet-line: #dce6ef;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sheet-ink);
+  overflow: hidden;
+}
+.flight-sheet::backdrop {
+  background: rgb(8 23 43 / 0.46);
+  backdrop-filter: blur(5px);
+  animation: flight-sheet-fade 0.3s both;
+}
+.flight-sheet-panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(650px, 94vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet-bg);
+  box-shadow: -20px 0 80px #071c3f30;
+  animation: flight-sheet-enter 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transform: translateY(var(--sheet-drag, 0px));
+}
+.flight-sheet[data-closing='true'] .flight-sheet-panel {
+  animation: flight-sheet-exit 0.22s ease-in both;
+}
+.flight-sheet[data-closing='true']::backdrop {
+  animation: flight-sheet-fade 0.22s reverse both;
+}
+.flight-sheet-toolbar {
+  height: 62px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--sheet-line);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  touch-action: none;
+}
+.flight-sheet-toolbar button {
+  font-size: 30px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-weight: 300;
+}
+.flight-sheet button {
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.flight-sheet button:hover {
+  color: #1679d2;
+}
+.flight-sheet button:focus-visible {
+  outline: 2px solid #258ce9;
+  outline-offset: 4px;
+}
+.flight-sheet-grip {
+  display: none;
+}
+.flight-sheet-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.flight-sheet .aircraft-detail {
+  width: 100%;
+  border-radius: 0;
+  display: block;
+}
+.flight-sheet-copy {
+  padding: 30px 32px;
+}
+.flight-sheet-identity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.flight-sheet-identity > span {
+  font-size: 11px;
+  color: var(--sheet-muted);
+}
+.flight-sheet-route {
+  display: grid;
+  grid-template-columns: 1fr 28px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0;
+}
+.flight-sheet-route > span {
+  font-size: 22px;
+  color: #4d92ce;
+}
+.flight-sheet-route button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0;
+  min-width: 0;
+}
+.flight-sheet-route strong {
+  font: 500 48px/1 var(--font-mono, monospace);
+  letter-spacing: -0.06em;
+}
+.flight-sheet-route button:last-child {
+  align-items: flex-end;
+  text-align: right;
+}
+.flight-sheet-route button span {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.flight-sheet-schedule {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin: 0 0 28px;
+}
+.flight-sheet dl dt {
+  font-size: 11px;
+  color: var(--sheet-muted);
+  margin-bottom: 6px;
+}
+.flight-sheet dl dd {
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.flight-sheet small {
+  display: block;
+  font-size: 10px;
+  color: var(--sheet-muted);
+  margin-top: 5px;
+}
+.flight-sheet-diversion {
+  font-size: 12px;
+  color: #aa651b;
+  line-height: 1.8;
+}
+.flight-sheet-diversion button {
+  padding: 0;
+}
+.flight-sheet-operations {
+  border-top: 1px solid var(--sheet-line);
+  padding-top: 24px;
+}
+.flight-sheet h3 {
+  font-size: 12px;
+  font-weight: 500;
+  margin: 0 0 20px;
+}
+.flight-sheet-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flight-sheet-events li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  column-gap: 12px;
+  padding: 0 0 22px 21px;
+  border-left: 1px solid var(--sheet-line);
+  margin-left: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.flight-sheet-events li:before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  left: -4px;
+  top: 5px;
+  background: var(--sheet-bg);
+  border: 1px solid var(--sheet-muted);
+}
+.flight-sheet-events li[data-recorded='true']:before {
+  background: #3186d0;
+  border-color: #3186d0;
+}
+.flight-sheet-events li:last-child {
+  border: 0;
+  padding-bottom: 10px;
+}
+.flight-sheet-events time {
+  font-variant-numeric: tabular-nums;
+}
+.flight-sheet-events small {
+  grid-column: 2;
+  margin-top: 1px;
+}
+.flight-sheet-duration-bar {
+  display: flex;
+  height: 8px;
+  gap: 2px;
+  margin: 20px 0;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.flight-sheet-duration-bar span {
+  background: #8cb4d5;
+  flex-basis: 0;
+}
+.flight-sheet-duration-bar span:nth-child(2) {
+  background: #287fcb;
+}
+.flight-sheet-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px 12px;
+  margin: 20px 0 28px;
+}
+.flight-sheet .is-delayed {
+  color: #c26a18;
+}
+.flight-sheet-facts {
+  border-top: 1px solid var(--sheet-line);
+  margin: 0;
+  padding-top: 16px;
+}
+.flight-sheet-facts > div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: baseline;
+  padding: 9px 0;
+}
+.flight-sheet-facts dt {
+  margin: 0;
+}
+.flight-sheet-facts button {
+  padding: 0;
+  text-align: left;
+}
+.flight-sheet-note {
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  margin: 24px 0 0;
+}
+.flight-sheet-map {
+  padding: 0 20px;
+}
+.flight-sheet-map .route-map {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.flight-sheet-credit {
+  font-size: 10px;
+  color: var(--sheet-muted);
+  text-align: right;
+  margin: 20px 32px 28px;
+}
+.flight-sheet-credit a {
+  color: inherit;
+  text-decoration: none;
+}
+@keyframes flight-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateX(70px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes flight-sheet-exit {
+  to {
+    opacity: 0;
+    transform: translateX(70px);
+  }
+}
+@keyframes flight-sheet-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .flight-sheet {
+    --sheet-bg: #0c1928;
+    --sheet-ink: #dce9f6;
+    --sheet-muted: #8da5bc;
+    --sheet-line: #22374b;
+  }
+}
+html[data-theme='dark'] .flight-sheet {
+  --sheet-bg: #0c1928;
+  --sheet-ink: #dce9f6;
+  --sheet-muted: #8da5bc;
+  --sheet-line: #22374b;
+}
+html[data-theme='light'] .flight-sheet {
+  --sheet-bg: #f8fbfe;
+  --sheet-ink: #142e4b;
+  --sheet-muted: #6e8298;
+  --sheet-line: #dce6ef;
+}
+@media (max-width: 700px) {
+  .flight-sheet-panel {
+    width: 100%;
+    animation-name: flight-sheet-mobile-enter;
+  }
+  .flight-sheet[data-closing='true'] .flight-sheet-panel {
+    animation-name: flight-sheet-mobile-exit;
+  }
+  .flight-sheet-toolbar {
+    height: 70px;
+    padding: 12px 18px 0;
+    position: relative;
+  }
+  .flight-sheet-grip {
+    display: block;
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--sheet-line);
+  }
+  .flight-sheet-copy {
+    padding: 24px;
+  }
+  .flight-sheet-route strong {
+    font-size: 44px;
+  }
+  .flight-sheet-schedule {
+    gap: 12px;
+  }
+  .flight-sheet dl dd {
+    font-size: 12px;
+  }
+  .flight-sheet-map {
+    padding: 0 12px;
+  }
+  @keyframes flight-sheet-mobile-enter {
+    from {
+      opacity: 0;
+      transform: translateY(70px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes flight-sheet-mobile-exit {
+    to {
+      opacity: 0;
+      transform: translateY(100px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-sheet-panel,
+  .flight-sheet::backdrop,
+  .flight-sheet[data-closing='true'] .flight-sheet-panel,
+  .flight-sheet[data-closing='true']::backdrop {
+    animation: none;
+  }
+  .flight-sheet .aircraft-detail * {
+    animation: none !important;
+  }
+}

@@ -10,3 +10,5 @@ playwright-report/
 .next-qa/
 
 .next-i18n-qa/
+
+!src/components/flight-bento/sky-*.webp

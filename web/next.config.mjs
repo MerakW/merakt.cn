@@ -10,6 +10,8 @@ if (!commit) {
   try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dirname(fileURLToPath(import.meta.url)), encoding: 'utf8', stdio: ['ignore','pipe','ignore'] }).trim() } catch { /* Exported builds can supply GIT_SHA. */ }
 }
 export default withPayload({
+  ...(process.env.NEXT_PUBLIC_FLIGHT_PREVIEW === '1' ? { devIndicators: false } : {}),
+  allowedDevOrigins: ['dev.merakt.cn'],
   generateBuildId: async () => buildLabel,
   env: { NEXT_PUBLIC_BUILD_AT: new Date().toISOString(), NEXT_PUBLIC_BUILD_LABEL: buildLabel, NEXT_PUBLIC_COMMIT_SHA: commit || '' },
   output: 'standalone',

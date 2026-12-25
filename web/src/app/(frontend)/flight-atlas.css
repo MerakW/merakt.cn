@@ -1,0 +1,233 @@
+.flight-atlas {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 560px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 55% 44%, color-mix(in srgb, var(--blue) 7%, var(--canvas)), var(--canvas) 80%);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--blue);
+}
+.flight-atlas--compact {
+  height: 360px;
+}
+.flight-atlas > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.flight-atlas > svg:active {
+  cursor: grabbing;
+}
+.flight-atlas__land {
+  fill: var(--map-land, #dae5ea);
+  stroke: var(--map-coast, #b6c9d3);
+  stroke-width: 0.65;
+  opacity: 0.7;
+}
+.flight-atlas__grid {
+  stroke: var(--blue);
+  stroke-width: 0.5;
+  opacity: 0.12;
+}
+.flight-atlas__route {
+  stroke: var(--blue);
+  opacity: 0.58;
+  transition: opacity 0.25s;
+}
+.flight-atlas__route.is-active:has(.flight-atlas__hit:hover),
+.flight-atlas__route:focus-within {
+  opacity: 1;
+}
+.flight-atlas__route.is-dimmed {
+  opacity: 0.08;
+}
+.flight-atlas__hit {
+  stroke: transparent;
+  cursor: pointer;
+  pointer-events: stroke;
+  outline: none;
+}
+.flight-atlas__hit:focus-visible {
+  stroke: color-mix(in srgb, var(--blue) 25%, transparent);
+}
+.flight-atlas__node {
+  transition: opacity 0.25s;
+}
+.flight-atlas__node.is-dimmed {
+  opacity: 0.2;
+}
+.flight-atlas__dot {
+  fill: var(--blue);
+  stroke: var(--canvas);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.flight-atlas__node.is-selected .flight-atlas__dot {
+  fill: var(--canvas);
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+.flight-atlas__node text {
+  font-family: var(--mono), monospace;
+  fill: var(--ink);
+  stroke: var(--canvas);
+  paint-order: stroke;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  font-weight: 600;
+}
+.flight-atlas__node-hit {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.flight-atlas__node-hit:focus-visible {
+  stroke: var(--blue);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.flight-atlas__controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 3px 15px #00000008;
+}
+.flight-atlas__controls button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font:
+    21px var(--mono),
+    monospace;
+  cursor: pointer;
+}
+.flight-atlas__controls button + button {
+  border-left: 1px solid var(--line);
+}
+.flight-atlas__controls button:hover,
+.flight-atlas__clear:hover {
+  background: var(--ice);
+}
+.flight-atlas__controls button:focus-visible,
+.flight-atlas__clear:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -3px;
+}
+.flight-atlas__clear {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--canvas);
+  border: 1px solid var(--blue);
+  border-radius: 3px;
+  color: var(--blue);
+  font:
+    12px var(--mono),
+    monospace;
+  cursor: pointer;
+}
+.flight-atlas__clear > span[aria-hidden] {
+  font-size: 18px;
+  line-height: 1;
+}
+.flight-atlas__tooltip {
+  position: absolute;
+  left: 16px;
+  bottom: 66px;
+  max-width: calc(100% - 32px);
+  padding: 9px 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--ink);
+  font:
+    11px var(--mono),
+    monospace;
+  pointer-events: none;
+}
+.flight-atlas__scale {
+  position: absolute;
+  left: 18px;
+  bottom: 23px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font:
+    9px var(--mono),
+    monospace;
+  letter-spacing: 0.13em;
+  color: var(--muted);
+  pointer-events: none;
+}
+.flight-atlas__scale i {
+  display: block;
+  width: 26px;
+  height: 5px;
+  border: 1px solid var(--muted);
+  border-top: 0;
+}
+.flight-atlas__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.flight-atlas__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .flight-atlas {
+    height: 470px;
+  }
+  .flight-atlas--compact {
+    height: 360px;
+  }
+  .flight-atlas__scale {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+  .flight-atlas__controls {
+    right: 12px;
+    bottom: 12px;
+  }
+  .flight-atlas__controls button {
+    width: 38px;
+    height: 40px;
+  }
+  .flight-atlas__clear {
+    top: 12px;
+    left: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-atlas__route,
+  .flight-atlas__node {
+    transition: none;
+  }
+}

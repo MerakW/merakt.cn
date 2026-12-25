@@ -1,0 +1,427 @@
+html:has(.main-tabs[data-docked]) {
+  --site-nav-height: env(safe-area-inset-top, 0px);
+}
+body:has(.main-tabs[data-docked]) .site-main {
+  padding-top: 0;
+}
+body:has(.main-tabs[data-docked]):not(:has(.profile-bento-page, .flight-bento)) .site-footer {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+html:has(.site-dock) {
+  scroll-padding: 16px 0 100px;
+}
+body:has(.main-tabs[data-docked]) .ff-page {
+  --ff-nav: 0px;
+}
+body:has(.flight-bento) .site-footer {
+  padding-bottom: calc(156px + env(safe-area-inset-bottom));
+}
+html:has(.flight-bento) {
+  scroll-padding: 16px 0 150px;
+}
+
+body:has(.main-tabs[data-docked]) .site-nav {
+  --status-ink: #48484a;
+  --status-line: #15151815;
+  --status-accent: #06c;
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: 1312px;
+  margin-inline: auto;
+  min-height: 0;
+  padding: env(safe-area-inset-top) 0 0;
+  height: auto;
+  display: block;
+  border: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', sans-serif;
+}
+html[data-theme='dark'] body:has(.main-tabs[data-docked]) .site-nav {
+  --status-ink: #d1d1d6;
+  --status-line: #ffffff24;
+  --status-accent: #39aeff;
+}
+body:has(.main-tabs[data-docked]) .site-nav > :is(.brand, .main-tabs) {
+  display: none;
+}
+.site-dock .dock-more .nav-tools {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  padding: 0 4px;
+  color: inherit;
+  align-items: center;
+  justify-items: center;
+}
+.site-dock .dock-more .nav-race-status {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-bottom: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 13%, transparent);
+}
+.site-dock .nav-race-status .track-pill {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: 600 11px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: 0.05em;
+}
+.site-dock .nav-race-status .track-pill i {
+  margin: 0;
+  width: 7px;
+  height: 7px;
+}
+.site-dock .nav-tools .theme-control {
+  display: contents;
+  color: inherit;
+}
+.site-dock .nav-tools button {
+  display: grid;
+  place-items: center;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font: 600 13px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.site-dock .nav-tools :is(.flight-radio, .dock-back) {
+  order: -1;
+  font-size: 18px;
+}
+.site-dock .nav-tools .nav-race-status {
+  order: -2;
+}
+.site-dock .nav-tools button:is(:hover, [aria-pressed='true']),
+body:has(.radio-dock[data-open='true']) .flight-radio {
+  color: var(--status-accent);
+}
+.site-dock .nav-tools button svg {
+  width: 18px;
+  height: 18px;
+}
+.site-dock .nav-tools .theme-control button::after {
+  display: none;
+}
+body:has(.main-tabs[data-docked]) .radio-dock .radio-toggle {
+  display: none;
+}
+body:has(.main-tabs[data-docked]) .radio-dock[data-open] .radio-popup {
+  position: fixed;
+  translate: none;
+  inset: auto max(16px, calc((100vw - 684px) / 2)) calc(94px + env(safe-area-inset-bottom)) auto;
+  max-height: calc(100dvh - 210px - env(safe-area-inset-bottom));
+  border-radius: 24px;
+}
+
+@media (min-width: 640px) {
+  .site-nav .site-dock {
+    width: min(566px, calc(100% - 148px));
+  }
+  .site-dock .dock-more {
+    right: -60px;
+  }
+  .dock-utility {
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 7px;
+  }
+  .site-dock .utility-icon {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    font-size: 20px;
+  }
+}
+@media (max-width: 639px) {
+  .site-dock .dock-more .nav-tools {
+    border-top: 1px solid color-mix(in srgb, currentColor 13%, transparent);
+    margin: 4px 4px 0;
+    padding: 0;
+  }
+}
+@property --flight-fold {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.site-dock {
+  --flight-fold: 0;
+  /* A single reversible timeline. Hand the selected glyph to its button, make room, then settle the upper row. */
+  --handoff: clamp(0, (var(--flight-fold) - 0.05) * 3.4, 1);
+  --takeoff: clamp(0, (var(--flight-fold) - 0.18) * 2.15, 1);
+  --plane-x: calc(var(--takeoff) * var(--takeoff) * (3 - 2 * var(--takeoff)));
+  --row-x: calc(1 - (1 - var(--flight-fold)) * (1 - var(--flight-fold)));
+  --row-y: calc(var(--flight-fold) * var(--flight-fold) * (2 - var(--flight-fold)));
+  --tab-bar-accent: var(--status-accent);
+  --compact-inset: max(0px, (100% - 412px) / 2);
+  --sub-inset: max(0px, (100% - 448px) / 2);
+  /* The flight tab is always second, inside the kit's 8px end padding. */
+  --flight-center: calc(8px + (100% - 16px) * 1.5 / var(--dock-count));
+  --flight-travel: calc(var(--compact-inset) + 24px - var(--flight-center));
+  position: fixed;
+  inset: auto 0 calc(14px + env(safe-area-inset-bottom));
+  width: min(566px, calc(100% - 24px));
+  height: 62px;
+  margin-inline: auto;
+  font:
+    500 14px/1 -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    'PingFang SC',
+    sans-serif;
+  color: var(--status-ink);
+  pointer-events: none;
+}
+.site-nav[data-retracted] .site-dock {
+  translate: 0 calc(100% + 24px + env(safe-area-inset-bottom));
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-dock {
+    transition:
+      --flight-fold 0.56s cubic-bezier(0.34, 0.14, 0.2, 1.045),
+      var(--nav-motion);
+  }
+  .site-nav[data-retracted] .flight-dock {
+    transition-delay: 0s, 0.15s, 0.15s;
+  }
+}
+.flight-dock[data-compact='true'] {
+  --flight-fold: 1;
+}
+.flight-dock .flight-submenu {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  left: calc(var(--sub-inset) + (var(--compact-inset) + 56px - var(--sub-inset)) * var(--row-x));
+  right: calc(var(--sub-inset) + (var(--compact-inset) - var(--sub-inset)) * var(--row-x));
+  translate: 0 calc(-74px * (1 - var(--row-y)));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 8px;
+}
+.flight-dock .flight-submenu > * {
+  pointer-events: auto;
+}
+.site-dock .dock-actions {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  /* The pressed lens and elastic ends paint outside the bar. A mask clips both even at full opacity. */
+  opacity: calc(1 - var(--handoff));
+}
+.flight-dock[data-compact='true'] .dock-actions {
+  pointer-events: none;
+}
+.flight-dock .dock-expand {
+  position: absolute;
+  left: calc(var(--flight-center) - 24px + var(--flight-travel) * var(--plane-x));
+  top: calc(1px + 13px * var(--row-y));
+  width: 48px;
+  opacity: var(--handoff);
+  z-index: 4;
+}
+.flight-dock[data-compact='true'] .dock-expand {
+  pointer-events: auto;
+}
+@media (max-width: 359px) {
+  .site-dock {
+    width: calc(100% - 12px);
+  }
+}
+@font-face {
+  font-family: FlightSymbols;
+  src: local('SFProDisplay-Medium'), local('SF Pro Display Medium'), local('SFPro-Medium');
+  font-weight: 500;
+  font-display: swap;
+}
+.flight-radio .sf-symbol,
+.site-dock .sf-symbol {
+  font: 500 1em/1 FlightSymbols;
+  display: grid;
+  place-content: center;
+}
+.site-dock .flight-symbol {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.site-dock [role='tab'] .sf-symbol {
+  font-size: 23px;
+}
+.flight-dock .end-symbol,
+.flight-dock .view-icon {
+  display: grid;
+  place-content: center;
+  line-height: 1;
+}
+.flight-dock .end-symbol {
+  font-size: 22px;
+}
+.flight-dock .view-icon {
+  font-size: 15px;
+}
+.flight-dock :is(.end-symbol, .view-icon) .flight-symbol {
+  width: 1em;
+  height: 1em;
+}
+.flight-dock .view-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.flight-dock .view-label {
+  letter-spacing: 0;
+}
+
+@media (max-width: 369px) {
+  .flight-dock:not(:lang(en)) .view-icon {
+    overflow: clip;
+    max-width: calc(23px * (1 - var(--row-x)));
+    opacity: calc(1 - var(--row-x));
+  }
+  .flight-dock:not(:lang(en)) .view-choice {
+    gap: calc(5px * (1 - var(--row-x)));
+  }
+}
+.flight-dock:lang(en) .view-label {
+  overflow: clip;
+  max-width: calc(80px * (1 - var(--row-x)));
+  opacity: clamp(0, 1 - 2 * var(--row-x), 1);
+}
+.flight-dock:lang(en) .view-choice {
+  gap: calc(5px * (1 - var(--row-x)));
+}
+@media (max-width: 416px) {
+  .flight-dock:lang(en) .view-icon {
+    max-width: calc(23px * var(--row-x));
+    opacity: var(--row-x);
+    overflow: clip;
+  }
+  .flight-dock:lang(en) .view-choice {
+    gap: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-nav[data-flight-arrival] .flight-dock {
+    animation: flight-arrive 0.75s 0.18s cubic-bezier(0.32, 0.04, 0.17, 1) backwards;
+  }
+  .site-nav[data-flight-arrival] .flight-dock .flight-submenu {
+    animation: flight-attach 0.42s 0.62s cubic-bezier(0.2, 0.85, 0.27, 1.1) backwards;
+  }
+}
+@keyframes flight-arrive {
+  from {
+    transform: translateY(calc(-100dvh + 100% + 22px + env(safe-area-inset-bottom)));
+  }
+  70% {
+    transform: translateY(4px);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes flight-attach {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flight-dock {
+    transition: none;
+  }
+}
+
+.site-dock[data-more='true'] .flight-submenu {
+  visibility: hidden;
+}
+.dock-more {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  bottom: calc(100% + 12px);
+  width: min(232px, 100%);
+  padding: 6px;
+  border-radius: 26px;
+  pointer-events: auto;
+  background: var(--paper);
+  color: var(--status-ink);
+  box-shadow: 0 12px 38px #0002;
+  transform-origin: 84% 100%;
+}
+.dock-more[data-glass-tone='dark'] {
+  color: white;
+}
+.dock-more[data-glass-tone='light'] {
+  color: #1c1c1e;
+}
+.dock-more a {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  border-radius: 20px;
+  padding: 0 14px;
+  font-size: 16px;
+  text-decoration: none;
+  color: inherit;
+}
+.dock-more a:is(:focus-visible, :active, [aria-current]) {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.dock-more a:focus-visible {
+  outline: 2px solid var(--status-accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .dock-more a:hover {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+}
+.dock-more a[aria-current] {
+  color: var(--status-accent);
+}
+.dock-more a > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-left: auto;
+}
+.dock-more-icon {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  font-size: 19px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dock-more {
+    animation: dock-reveal 240ms cubic-bezier(0.2, 0.8, 0.22, 1);
+  }
+  @keyframes dock-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.91);
+    }
+  }
+}

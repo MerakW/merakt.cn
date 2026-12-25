@@ -1,6 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill'
 import type { publicFlight } from './public'
-import { airportMap } from './airports'
 /** Gate times take priority; runway facts remain explicitly labelled until calibration arrives. */
 export function flightTime(f: ReturnType<typeof publicFlight>, side: 'departure' | 'arrival') {
   const gate = side === 'departure' ? f.actualDepartureUTC : f.actualArrivalUTC
@@ -12,7 +11,7 @@ export function flightTime(f: ReturnType<typeof publicFlight>, side: 'departure'
   const verb = side === 'departure' ? '出发' : '到达'
   if (f.state !== 'planned' && !f.dateHidden && actual && zone) {
     try {
-      const actualZone = side === 'arrival' && f.divertedTo ? airportMap.get(f.divertedTo)?.timeZone || zone : zone
+      const actualZone = side === 'arrival' && f.divertedTo ? f.divertedTimeZone || zone : zone
       const local = Temporal.Instant.from(actual).toZonedDateTimeISO(actualZone).toPlainDateTime().toString({smallestUnit:'minute'})
       return {label: gate ? `实际${verb}` : side === 'departure' ? '实际起飞' : '实际接地', local, clock: local.slice(11,16), timeZone: actualZone, isActualGate: Boolean(gate)}
     } catch { /* Invalid timestamps/zones use the recorded schedule. */ }

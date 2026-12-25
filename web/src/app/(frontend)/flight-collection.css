@@ -1,0 +1,522 @@
+.record-views .flight-collection {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.record-views .gallery-tools,
+.collection-object-filters,
+.gallery-title,
+.fleet-caption,
+.collection-dossier-nav,
+.collection-dossier-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.record-views .gallery-tools {
+  flex-wrap: wrap;
+  padding-block: 17px;
+}
+.collection-object-filters {
+  gap: 6px;
+}
+.collection-object-filters button,
+.collection-dossier button,
+.stamp-card,
+.carrier-card,
+.fleet-card {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+.collection-object-filters button {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  min-width: 62px;
+  border-radius: 22px;
+  padding: 6px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.collection-object-filters button:is(:hover, [aria-pressed='true']) {
+  background: var(--accent-bg);
+  color: var(--blue);
+}
+.collection-object-filters img {
+  max-width: 80px;
+  width: 100%;
+  height: 22px;
+  object-fit: contain;
+  display: block;
+}
+.collection-object-filters button[aria-label] img {
+  width: 65px;
+  max-width: 100%;
+}
+.collection-object-filters button[aria-label='Airbus'] img {
+  filter: brightness(0.18);
+}
+html[data-theme='dark'] .collection-object-filters button[aria-label] img {
+  filter: brightness(0) invert(1);
+}
+.gallery-stage {
+  margin-top: var(--space);
+}
+.fleet-gallery,
+.stamp-gallery,
+.carrier-gallery,
+.collection-dossier-relations {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space);
+}
+.stamp-gallery,
+.carrier-gallery {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.record-views :is(.fleet-card, .stamp-card, .carrier-card),
+.collection-profile,
+.collection-dossier-relations section,
+.collection-history {
+  background: var(--paper);
+  border-radius: var(--curve);
+  padding: var(--pad);
+  min-width: 0;
+  position: relative;
+}
+.record-views :is(.fleet-card, .stamp-card, .carrier-card) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  overflow: hidden;
+  isolation: isolate;
+}
+.gallery-title,
+.carrier-card > strong,
+.collection-dossier h3 {
+  font: 650 21px/1.25 var(--body);
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.gallery-note,
+.fleet-caption {
+  font: 400 14px/1.35 var(--body);
+  color: var(--muted);
+  margin-top: 5px;
+}
+.fleet-caption {
+  margin-top: auto;
+}
+.fleet-caption > span:last-child {
+  white-space: nowrap;
+}
+.fleet-caption strong {
+  color: var(--ink);
+  font-size: 16px;
+}
+.fleet-gallery .aircraft-preview {
+  width: 104%;
+  margin: 4px -2%;
+  height: clamp(105px, 9.5vw, 132px);
+  display: grid;
+  align-content: center;
+}
+.fleet-gallery .aircraft-canvas {
+  max-width: 385px;
+}
+.flight-bento .stamp-card .postmark {
+  position: relative;
+  inset: auto;
+  height: clamp(132px, 13vw, 168px);
+  margin: 14px 0 8px;
+}
+.flight-bento .stamp-card .postmark-seal {
+  height: 100%;
+  max-width: 100%;
+  inset: auto;
+  transform: rotate(-9deg);
+}
+.flight-bento .stamp-card:nth-child(3n + 2) .postmark-seal {
+  transform: rotate(7deg);
+}
+.flight-bento .stamp-card:nth-child(3n) .postmark-seal {
+  transform: rotate(-4deg);
+}
+.stamp-card .gallery-note {
+  text-align: center;
+}
+.carrier-card .gallery-title {
+  margin-bottom: 26px;
+}
+.carrier-mark {
+  height: 48px;
+  width: 60px;
+  object-fit: contain;
+  object-position: left;
+}
+.carrier-card > strong {
+  font-size: 19px;
+  margin-bottom: 8px;
+}
+.carrier-card .fleet-caption {
+  font-size: 13px;
+}
+.collection-dossier-nav {
+  margin: 0 5px var(--space);
+}
+.collection-dossier-nav button,
+.collection-route-counts button,
+.collection-history button,
+.collection-object-links button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.collection-dossier-nav button {
+  color: var(--blue);
+  padding: 4px 0;
+}
+.collection-profile {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 0 5%;
+  overflow: hidden;
+}
+.collection-dossier-heading {
+  align-self: end;
+}
+.collection-code,
+.collection-airport-location,
+.collection-reunion {
+  margin: 0;
+  color: var(--muted);
+  font: 500 14px/1.4 var(--body);
+}
+.collection-dossier-heading h2 {
+  margin: 6px 0;
+  font: 680 clamp(28px, 3.2vw, 44px)/1.12 var(--body);
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.collection-dossier-heading img {
+  width: 66px;
+  height: 54px;
+  object-fit: contain;
+}
+.flight-bento .collection-profile .aircraft-detail {
+  grid-row: 1/4;
+  grid-column: 2;
+  max-width: none;
+  background: var(--sky) center/cover;
+  border: 0;
+  border-radius: calc(var(--curve) - 7px);
+  color: var(--sky-text);
+  margin: 0;
+  padding: 20px;
+}
+.collection-profile .aircraft-sky,
+.collection-profile .aircraft-heading small {
+  display: none;
+}
+.collection-profile .aircraft-heading .aircraft-registration {
+  font: 500 13px var(--body);
+  color: inherit;
+}
+.collection-profile .aircraft-window {
+  display: grid;
+  align-content: center;
+  height: clamp(160px, 14vw, 205px);
+}
+.collection-profile .aircraft-canvas {
+  max-width: none;
+}
+.collection-profile .aircraft-heading strong {
+  max-width: 100%;
+}
+.collection-profile .aircraft-heading .aircraft-type-logo {
+  max-width: 100%;
+}
+.flight-bento .collection-profile .postmark {
+  inset: 4% 0 4% 50%;
+}
+.flight-bento .collection-profile .postmark-seal {
+  left: auto;
+}
+.collection-dossier-stats {
+  grid-column: 1;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin: 22px 0 0;
+}
+.collection-dossier-stats dt,
+.collection-history time,
+.collection-reunion {
+  font-size: 13px;
+  color: var(--muted);
+}
+.collection-dossier-stats dd {
+  font: 600 clamp(16px, 1.48vw, 20px)/1.2 var(--body);
+  letter-spacing: -0.025em;
+  margin: 4px 0 0;
+}
+.collection-dossier-relations {
+  margin-top: var(--space);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.collection-dossier h3 {
+  margin-bottom: 16px;
+}
+.collection-object-links,
+.collection-route-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.collection-object-links button,
+.collection-route-counts button {
+  padding: 8px 12px;
+  border-radius: 15px;
+  background: var(--mat);
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+}
+.collection-dossier button b,
+.collection-dossier button svg {
+  color: var(--muted);
+}
+.collection-dossier-nav button svg {
+  color: inherit;
+}
+.collection-liveries,
+.collection-history {
+  margin-top: var(--space);
+}
+.collection-liveries h3 {
+  margin: 26px 0 14px 5px;
+}
+.collection-history button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1.3fr 1fr auto;
+  text-align: left;
+  padding: 14px 0;
+}
+.collection-history > div + div {
+  border-top: 1px solid var(--line);
+}
+.collection-history button strong {
+  font-weight: 600;
+  font-size: 16px;
+}
+.collection-reunion {
+  padding-top: 12px;
+}
+@media (hover: hover) {
+  .gallery-stage button:hover .round,
+  .collection-dossier button:hover {
+    color: var(--blue);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .fleet-card .aircraft-preview,
+  .stamp-card .postmark-seal,
+  .carrier-mark {
+    transition: translate 0.44s cubic-bezier(0.2, 0.78, 0.2, 1);
+  }
+  .fleet-card:hover .aircraft-preview,
+  .stamp-card:hover .postmark-seal,
+  .carrier-card:hover .carrier-mark {
+    translate: 0 -4px;
+  }
+}
+@media (max-width: 1080px) {
+  .stamp-gallery,
+  .carrier-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .record-views .gallery-tools .record-switch button {
+    padding-inline: 14px;
+  }
+  .collection-object-filters button {
+    padding-inline: 12px;
+  }
+  .gallery-title,
+  .carrier-card > strong,
+  .collection-dossier h3 {
+    font-size: 18px;
+  }
+  .fleet-caption,
+  .gallery-note {
+    font-size: 13px;
+  }
+}
+@media (max-width: 940px) {
+  .fleet-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .record-views .gallery-tools {
+    justify-content: center;
+  }
+  .collection-profile {
+    grid-template-columns: 1fr;
+  }
+  .collection-profile .aircraft-detail.aircraft-portrait {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 15px;
+  }
+  .flight-bento .collection-profile .postmark {
+    position: relative;
+    inset: auto;
+    height: 190px;
+  }
+  .collection-profile .aircraft-window {
+    height: clamp(115px, 29vw, 204px);
+  }
+  .collection-profile .aircraft-canvas {
+    max-width: 520px;
+  }
+}
+@media (max-width: 700px) {
+  .record-views .gallery-tools {
+    padding: 12px;
+    gap: 10px;
+  }
+  .gallery-tools .record-switch,
+  .collection-object-filters {
+    width: 100%;
+  }
+  .record-views .gallery-tools .record-switch button {
+    min-width: 0;
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  .record-views .gallery-tools:lang(en) .record-switch button {
+    font-size: 12px;
+  }
+  .collection-object-filters {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .collection-object-filters button {
+    min-width: 0;
+    padding: 5px;
+    font-size: 12px;
+  }
+  .collection-object-filters img {
+    height: 19px;
+    max-width: 100%;
+  }
+  .stamp-gallery,
+  .carrier-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .record-views :is(.stamp-card, .carrier-card) {
+    padding: 16px;
+  }
+  .flight-bento .stamp-card .postmark {
+    height: clamp(102px, 31vw, 148px);
+    margin: 10px 0 6px;
+  }
+  .stamp-card .gallery-title,
+  .carrier-card > strong {
+    font-size: 16px;
+  }
+  .stamp-card .gallery-note,
+  .carrier-card .fleet-caption {
+    font-size: 12px;
+  }
+  .carrier-card .fleet-caption {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .carrier-mark {
+    height: 36px;
+    width: 47px;
+  }
+  .carrier-card .gallery-title {
+    margin-bottom: 16px;
+  }
+  .collection-dossier-nav button {
+    font-size: 13px;
+  }
+  .collection-dossier-stats {
+    gap: 12px 20px;
+  }
+  .collection-dossier-stats dd {
+    font-size: 15px;
+  }
+  .collection-dossier-stats dt,
+  .collection-history time {
+    font-size: 12px;
+  }
+  .collection-history button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .collection-history button strong {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .collection-history button span {
+    text-align: right;
+  }
+}
+@media (max-width: 600px) {
+  .fleet-gallery {
+    grid-template-columns: 1fr;
+  }
+  .fleet-gallery .aircraft-preview {
+    height: clamp(99px, 29vw, 128px);
+  }
+  .gallery-title,
+  .collection-dossier h3 {
+    font-size: 18px;
+  }
+  .record-views .stamp-card .gallery-title {
+    font-size: 15px;
+    gap: 4px;
+  }
+  .record-views .stamp-card .gallery-title:lang(en) {
+    font-size: 14px;
+    min-height: 35px;
+    overflow-wrap: anywhere;
+  }
+  .stamp-card .round {
+    flex-shrink: 0;
+  }
+  .collection-profile .aircraft-detail.aircraft-portrait {
+    padding: 15px;
+  }
+}
+@media (max-width: 360px) {
+  .record-views .gallery-tools:lang(en) .record-switch button {
+    font-size: 11px;
+  }
+  .record-views :is(.stamp-card, .carrier-card) {
+    padding: 13px;
+  }
+  .stamp-card .gallery-title {
+    font-size: 14px;
+  }
+  .collection-history button strong {
+    font-size: 12px;
+  }
+  .collection-history button,
+  .collection-history time {
+    font-size: 11px;
+  }
+}

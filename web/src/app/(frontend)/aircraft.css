@@ -236,3 +236,11 @@
 @keyframes comac-observed-white{0%{opacity:1}4.615384615%,100%{opacity:0}}
 @keyframes comac-observed-red{0%{opacity:1}7.070707071%,100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.aircraft-portrait .aircraft-lights{display:none}.aircraft-lights>g{animation:none}}
+
+.aircraft-canvas > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.aircraft-detail .aircraft-canvas > canvas{filter:drop-shadow(0 5px 3px #15294322)}

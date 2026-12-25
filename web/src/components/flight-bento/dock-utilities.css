@@ -1,0 +1,16 @@
+@import 'tailwindcss/theme.css' layer(theme);
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+@source '../liquid-glass/glass-{button,tab-bar,tabs,layer,lens}.tsx';
+@source '../LiquidGlassDock.tsx';
+@source './FlightDock.tsx';
+@source './GlassMenu.tsx';
+
+/* Scope the kit's utilities to the dock. The rest of the site uses its own CSS reset. */
+.site-dock {
+  :where(button) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  @tailwind utilities source(none);
+}

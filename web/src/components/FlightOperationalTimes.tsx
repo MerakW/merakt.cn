@@ -1,11 +1,10 @@
 import Localized from '@/components/Localized'
 import { Temporal } from '@js-temporal/polyfill'
-import { airportMap } from '@/lib/flights/airports'
 import type { publicFlight } from '@/lib/flights/public'
 
 export default function FlightOperationalTimes({ flight }: { flight: ReturnType<typeof publicFlight> }) {
   if (flight.dateHidden || flight.state === 'planned') return null
-  const arrivalZone = flight.divertedTo ? airportMap.get(flight.divertedTo)?.timeZone || flight.arrivalTimeZone : flight.arrivalTimeZone
+  const arrivalZone = flight.divertedTimeZone || flight.arrivalTimeZone
   const events = [
     ["@i18n:ui.actualTakeoff@", flight.takeoffUTC, flight.departureTimeZone],
     ["@i18n:ui.actualLanding@", flight.touchdownUTC, arrivalZone],

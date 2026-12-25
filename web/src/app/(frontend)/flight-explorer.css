@@ -1,0 +1,431 @@
+.flight-page {
+  --flight-top: calc(var(--site-nav-height, 76px) + var(--beta-banner-height, 0px));
+}
+.flight-page .flight-counter {
+  padding: 17px clamp(20px, 3.2vw, 52px) 20px;
+  border-width: 3px;
+  margin: 0 0 32px;
+}
+.flight-page .counter-readings {
+  grid-template-columns: 1.55fr 1fr 0.9fr auto;
+  gap: 12px;
+}
+.flight-page .counter-reading:first-child {
+  grid-column: auto;
+}
+.flight-page .counter-label {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  margin-bottom: 7px;
+}
+.flight-page .flap-digit {
+  width: clamp(22px, 2.5vw, 34px);
+  height: clamp(33px, 3.4vw, 47px);
+  font-size: clamp(28px, 2.9vw, 40px);
+}
+.flight-page .fact-card {
+  text-align: left;
+}
+.flight-page .flight-sheet .aircraft-detail {
+  max-width: none;
+}
+.flight-page .flight-sheet-route strong {
+  font: 500 60px/1 var(--display);
+  letter-spacing: 0;
+  color: var(--blue);
+}
+.flight-page .flight-sheet-events time,
+.flight-page .flight-sheet dd {
+  font-family: var(--mono);
+}
+.network-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(365px, 1fr);
+  gap: clamp(20px, 3vw, 48px);
+  margin-bottom: 40px;
+}
+.network-layout > div {
+  min-width: 0;
+}
+.network-link {
+  width: 100%;
+  background: none;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 14px;
+  text-align: left;
+  font: 600 20px/1.4 var(--body);
+}
+.network-link svg {
+  color: var(--blue);
+}
+.network-link:hover {
+  color: var(--blue);
+}
+.network-stats,
+.atlas-toolbar,
+.atlas-years,
+.log-controls,
+.log-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.network-stats {
+  justify-content: space-between;
+  padding: 14px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.atlas-toolbar {
+  margin: 0 0 18px;
+}
+.atlas-years {
+  margin-right: auto;
+  gap: 5px;
+}
+.atlas-years button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: 13px var(--mono);
+  padding: 10px 14px;
+  border-radius: 4px;
+}
+.atlas-years button[aria-pressed='true'] {
+  color: var(--paper);
+  background: var(--blue);
+}
+.network-rows {
+  border-top: 1px solid var(--line);
+}
+.network-full .network-rows {
+  max-height: 518px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.flight-select,
+.log-search {
+  font-size: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  min-height: 40px;
+  padding: 0 10px;
+}
+.flight-select {
+  max-width: 200px;
+  text-overflow: ellipsis;
+}
+.flight-select[data-set='true'] {
+  color: var(--blue);
+  border-color: currentColor;
+}
+.flight-action {
+  background: none;
+  border: 0;
+  color: var(--blue);
+  padding: 8px 0;
+  font: 12px var(--body);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.flight-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.log-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+  min-height: 48px;
+}
+.log-search svg {
+  width: 19px;
+  color: var(--muted);
+  flex: none;
+}
+.log-search input {
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  font: 14px var(--body);
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+}
+.log-search:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.log-tools {
+  gap: 20px;
+}
+.log-controls {
+  margin: 16px 0 30px;
+}
+.log-controls select {
+  min-width: 115px;
+}
+.log-controls [role='status'] {
+  margin-left: auto;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.log-group {
+  margin-bottom: 35px;
+}
+.log-group h2 {
+  font: 500 19px/1.4 var(--display);
+  color: var(--blue);
+  margin: 0 0 10px;
+  text-transform: uppercase;
+}
+.log-rows {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 0.56fr 1.1fr 2.1fr 1.25fr 1fr auto;
+  text-align: left;
+  min-height: 80px;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  font: 13px/1.4 var(--mono);
+  padding: 12px 10px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.2s;
+}
+.log-row:hover {
+  background: color-mix(in srgb, var(--blue) 5%, transparent);
+}
+.log-row > .ui-arrow {
+  color: var(--blue);
+  font-size: 16px;
+}
+.log-pair {
+  display: grid;
+  grid-template-columns: 1fr 28px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.log-pair > span {
+  display: grid;
+  gap: 4px;
+  font: 500 28px/1 var(--display);
+}
+.log-pair > span:last-child {
+  text-align: right;
+}
+.log-pair > svg {
+  justify-self: center;
+  color: var(--blue);
+  font-size: 18px;
+}
+.log-pair small,
+.log-model small {
+  color: var(--muted);
+  font: 11px/1.3 var(--body);
+}
+.log-model {
+  display: grid;
+  gap: 4px;
+  padding-left: 10%;
+  font-family: var(--body);
+}
+.log-model small,
+.log-date {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.log-status {
+  color: var(--muted);
+  font: 11px var(--body);
+}
+.log-status small {
+  color: var(--orange);
+  font: 11px var(--mono);
+}
+.log-status.planned {
+  color: var(--blue);
+}
+.log-row-short {
+  grid-template-columns: 1fr 1fr 1.5fr auto;
+  gap: 10px;
+  min-height: 72px;
+  padding: 12px 0;
+  font-size: 12px;
+}
+.log-row-short .flight-number .alliance-logo {
+  display: none;
+}
+.log-row-short .log-pair {
+  grid-template-columns: 1fr auto 1fr;
+  gap: 5px;
+}
+.log-row-short .log-pair > span {
+  font-size: 23px;
+}
+.log-row-short .log-date {
+  font-size: 11px;
+}
+.log-row-short .flight-number {
+  gap: 6px;
+}
+.log-row-short .flight-number img {
+  width: 22px;
+}
+@media (max-width: 1000px) {
+  .network-layout {
+    grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr);
+    gap: 22px;
+  }
+}
+@media (max-width: 800px) {
+  .network-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .network-full .network-rows {
+    max-height: none;
+    overflow: visible;
+  }
+  .log-status {
+    text-align: right;
+  }
+}
+@media (max-width: 760px) {
+  .flight-page .flight-counter {
+    padding: 14px 18px 16px;
+  }
+  .flight-page .counter-readings {
+    grid-template-columns: 1.4fr 1fr;
+    gap: 15px;
+  }
+  .flight-page .flap-digit {
+    width: clamp(16px, 4.75vw, 23px);
+    height: clamp(25px, 7vw, 34px);
+    font-size: clamp(21px, 6vw, 28px);
+  }
+  .flight-page .flap-line {
+    gap: 2px;
+  }
+  .flight-page .counter-value {
+    gap: 5px;
+  }
+  .log-tools {
+    gap: 10px;
+  }
+  .log-search {
+    flex-basis: 100%;
+  }
+  .log-search input {
+    font-size: 16px;
+  }
+  .log-controls {
+    gap: 8px;
+    margin: 12px 0 22px;
+  }
+  .log-controls select,
+  .atlas-toolbar select {
+    flex: 1 1 40%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .atlas-years {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .atlas-years button {
+    white-space: nowrap;
+  }
+  .log-pair {
+    gap: 4px;
+    grid-template-columns: 1fr 18px 1fr;
+  }
+  .log-row-short {
+    gap: 6px;
+    min-height: 63px;
+  }
+  .network-link {
+    font-size: 17px;
+  }
+}
+@media (max-width: 400px) {
+  .log-row-short .log-date {
+    font-size: 10px;
+  }
+  .log-row-short .flight-number img {
+    width: 16px;
+  }
+  .log-row-short .log-pair > span {
+    font-size: 20px;
+  }
+  .log-row-short .log-pair > svg {
+    font-size: 13px;
+  }
+  .log-row-short .flight-number {
+    gap: 4px;
+  }
+  .log-row .alliance-logo {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .flight-page .flight-counter {
+    padding-inline: 10px;
+  }
+  .flight-page .counter-readings {
+    gap: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .log-row {
+    transition: none;
+  }
+}
+.flight-page .flight-sheet .flight-sheet-route > span {
+  font: 24px var(--mono);
+  color: var(--blue);
+}
+.flight-page .flight-sheet-metrics:empty {
+  display: none;
+}
+@media (max-width: 600px) {
+  .flight-page .flight-atlas {
+    height: clamp(300px, 88vw, 410px);
+  }
+  .flight-page .flight-atlas__controls {
+    right: 12px;
+    bottom: auto;
+    top: 12px;
+  }
+  .flight-page .flight-atlas__clear {
+    gap: 6px;
+    padding: 8px;
+    font-size: 11px;
+  }
+  .flight-page .flight-atlas__tooltip {
+    bottom: 42px;
+  }
+}
+.flight-page .flight-atlas--compact > svg {
+  touch-action: pan-y;
+}

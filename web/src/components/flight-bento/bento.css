@@ -1,0 +1,875 @@
+.flight-bento {
+  --paper: #fff;
+  --mono: 'SF Mono', Menlo, monospace;
+  --body: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', sans-serif;
+  --canvas: #f5f5f7;
+  --ink: #1d1d1f;
+  --muted: #68686d;
+  --blue: #06c;
+  --line: #e7e7eb;
+  --mat: #f5f5f7;
+  --land: #dce2e7;
+  --sky: url(./sky-day.webp);
+  --sky-text: #122f4f;
+}
+html[data-theme='dark'] .flight-bento {
+  --canvas: #000;
+  --ink: #f5f5f7;
+  --paper: #1c1c1e;
+  --muted: #aaaab0;
+  --blue: #55adff;
+  --line: #333336;
+  --mat: #2c2c2e;
+  --land: #394047;
+  --sky: url(./sky-night.webp);
+  --sky-text: #f5f8ff;
+}
+.flight-bento :where(.topbar, .wall) :where(button) {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.flight-bento :where(.topbar, .wall) :where(button:active) {
+  transform: scale(0.985);
+}
+.flight-bento {
+  overflow-x: clip;
+  max-width: 1312px;
+  padding: 0 40px 24px;
+  margin: auto;
+}
+.flight-bento .topbar {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  padding: 16px 0 22px;
+}
+.flight-bento .signature,
+.flight-bento .tools,
+.flight-bento .card-head,
+.flight-bento .chart header,
+.flight-bento .jet-head,
+.flight-bento .jet-base,
+.flight-bento .stats,
+.flight-bento .map-options,
+.flight-bento .row > *,
+.flight-bento > footer {
+  display: flex;
+  align-items: center;
+}
+.flight-bento .signature {
+  margin-right: auto;
+  gap: 7px;
+  font-size: 29px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+.flight-bento .signature img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.flight-bento .map-options button {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 32px;
+}
+.flight-bento .map-options button[aria-pressed='true'],
+.flight-bento .map-options button:hover {
+  color: var(--blue);
+}
+.flight-bento .tools select {
+  font: 500 14px/1 var(--body);
+  color: var(--ink);
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  height: 36px;
+}
+.flight-bento .wall {
+  display: grid;
+  grid-template-areas: 'hero hero hero hero hero hero hero chart chart chart chart chart' 'flights flights flights flights recent recent recent recent recent stamps stamps stamps' 'fleet fleet fleet fleet fleet fleet fleet fleet fleet fleet fleet fleet';
+  grid-template-rows: clamp(365px, 31vw, 412px) 288px auto;
+  gap: 20px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.flight-bento .tile {
+  background: var(--paper);
+  border-radius: 28px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 28px 30px;
+  min-width: 0;
+}
+.flight-bento .passport .card-head,
+.flight-bento .wall h2,
+.flight-bento .jet-head > span {
+  font-size: 21px;
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.flight-bento .jet-head,
+.flight-bento .card-head,
+.flight-bento .chart header,
+.flight-bento .stats,
+.flight-bento > footer {
+  justify-content: space-between;
+}
+.flight-bento .round {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+}
+.flight-bento .round svg {
+  width: 19px;
+  height: 19px;
+}
+.flight-bento .card-head:hover .round,
+.flight-bento .passport:hover .round {
+  color: var(--blue);
+}
+.flight-bento .jet {
+  grid-area: hero;
+  justify-content: space-between;
+  align-items: stretch;
+  background: var(--sky) center/100% 100%;
+  color: var(--sky-text);
+}
+.flight-bento .jet-head time {
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+.flight-bento .jet-head > span {
+  font-size: 19px;
+}
+.flight-bento .pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15.5%;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.flight-bento .pair > span {
+  width: 34%;
+}
+.flight-bento .pair b {
+  display: block;
+  font-size: clamp(60px, 5.6vw, 76px);
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+.flight-bento .pair > svg {
+  width: 8%;
+  height: auto;
+  stroke-width: 1.25;
+  margin-top: -3%;
+  opacity: 0.66;
+}
+.flight-bento .jet-plane {
+  position: absolute;
+  top: 64.5%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 83%;
+  pointer-events: none;
+}
+.flight-bento .jet-plane .aircraft-preview {
+  margin: 0;
+}
+.flight-bento .jet-plane .aircraft-canvas {
+  max-width: none;
+}
+.flight-bento .jet-plane .aircraft-canvas img,
+.flight-bento .hangar .aircraft-canvas img {
+  filter: none;
+}
+.flight-bento .jet-base {
+  align-self: center;
+  gap: 14px;
+  font-size: 15px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+  z-index: 1;
+}
+.flight-bento .jet-base > span:not(.round) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.flight-bento .jet-base > span:not(.round)::before {
+  content: '';
+  height: 3px;
+  width: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.58;
+}
+.flight-bento .jet-base .round {
+  color: inherit;
+  margin-left: -9px;
+}
+.flight-bento .jet-base svg {
+  width: 15px;
+}
+.flight-bento .chart {
+  grid-area: chart;
+  --map-land: var(--land);
+  --map-coast: var(--land);
+}
+.flight-bento .chart header {
+  pointer-events: none;
+}
+.flight-bento .chart header span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.flight-bento .chart .flight-atlas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  height: 100%;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  display: flex;
+}
+.flight-bento .chart .flight-atlas > svg {
+  margin-top: 20px;
+  height: calc(100% - 42px);
+  touch-action: pan-y;
+  mask-image: linear-gradient(transparent 0%, #000 16%, #000 80%, transparent 96%);
+}
+.flight-bento .chart .flight-atlas__grid {
+  opacity: 0.045;
+}
+.flight-bento .chart .flight-atlas__land {
+  opacity: 0.86;
+}
+.flight-bento .chart .flight-atlas__controls {
+  background: var(--mat);
+  border: none;
+  border-radius: 99px;
+  right: 22px;
+  bottom: 19px;
+  top: auto;
+  box-shadow: none;
+}
+.flight-bento .chart .flight-atlas__controls button {
+  font: 18px var(--body);
+  height: 34px;
+  width: 36px;
+}
+.flight-bento .chart .flight-atlas__scale {
+  display: none;
+}
+.flight-bento .chart .flight-atlas__clear {
+  top: auto;
+  bottom: 60px;
+  left: 19px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 12px;
+}
+.flight-bento .chart .flight-atlas__tooltip {
+  left: auto;
+  right: 20px;
+  bottom: 58px;
+}
+.flight-bento .chart .flight-atlas__route {
+  stroke: var(--blue);
+  opacity: 0.82;
+}
+.flight-bento .chart .flight-atlas__route.is-dimmed {
+  opacity: 0.07;
+}
+.flight-bento .chart .flight-atlas__node text {
+  stroke: var(--paper);
+  font-family: var(--body);
+  letter-spacing: 0;
+}
+.flight-bento .map-options {
+  position: absolute;
+  bottom: 19px;
+  left: 24px;
+  gap: 5px;
+}
+.flight-bento .map-options button {
+  padding: 1px 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.flight-bento .distance {
+  grid-area: flights;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  justify-content: space-between;
+  background: #03060b;
+  color: #fff;
+}
+.flight-bento .horizon {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 52%;
+  z-index: -1;
+  filter: drop-shadow(0 -4px 12px #368fee6e);
+  overflow: hidden;
+}
+.flight-bento .metric strong {
+  display: block;
+  line-height: 1.07;
+  font-size: clamp(44px, 4.03vw, 54px);
+  letter-spacing: -0.05em;
+  margin: 15px 0 4px;
+  font-weight: 650;
+}
+.flight-bento .metric small {
+  font-size: 0.44em;
+  letter-spacing: -0.02em;
+}
+.flight-bento .metric > span {
+  font-size: 14px;
+  font-weight: 500;
+  color: #bfc7d3;
+}
+.flight-bento .stats button {
+  font-size: 13px;
+  color: #bfc7d3;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  line-height: 1.1;
+}
+.flight-bento .stats b {
+  color: white;
+  font-size: 28px;
+  letter-spacing: -0.035em;
+}
+.flight-bento .recent {
+  grid-area: recent;
+  padding-bottom: 17px;
+}
+.flight-bento .recent .card-head {
+  margin-bottom: 11px;
+}
+.flight-bento .row {
+  display: grid;
+  grid-template-columns: 15% 26% 34% 25%;
+  align-items: center;
+  flex: 1;
+  max-height: 57px;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+}
+.flight-bento .row + .row {
+  border-top: 1px solid var(--line);
+}
+.flight-bento .row time,
+.flight-bento .row span:last-child {
+  font-size: 13px;
+  color: var(--muted);
+}
+.flight-bento .row span:last-child {
+  justify-content: end;
+}
+.flight-bento .row b {
+  font-size: 15px;
+  gap: 8px;
+  justify-content: center;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.flight-bento .row b svg {
+  color: var(--muted);
+  font-size: 14px;
+}
+.flight-bento .row img {
+  width: 24px;
+  height: 20px;
+  object-fit: contain;
+  margin-right: 7px;
+}
+.flight-bento .row:hover,
+.flight-bento .stats button:hover b,
+.flight-bento .hangar > div button:hover {
+  color: var(--blue);
+}
+.flight-bento .passport {
+  grid-area: stamps;
+  text-align: left;
+  align-items: stretch;
+}
+.flight-bento .passport-count {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.flight-bento .postmark {
+  position: absolute;
+  inset: 31% 0 0;
+  display: grid;
+  place-items: center;
+  color: #2468a8;
+  pointer-events: none;
+}
+.flight-bento .postmark-waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.15;
+}
+.flight-bento .postmark-seal {
+  position: absolute;
+  height: 86%;
+  max-width: 74%;
+  transform: rotate(-13deg);
+  color: inherit;
+}
+.flight-bento .postmark-seal > circle:first-of-type {
+  fill: var(--paper);
+}
+.flight-bento .stamp-iata {
+  font:
+    600 49px/1 var(--font-barlow),
+    sans-serif;
+  letter-spacing: 1px;
+}
+html[data-theme='dark'] .flight-bento .postmark {
+  color: #83bafa;
+}
+html[data-theme='dark'] .flight-bento .postmark-waves {
+  opacity: 0.19;
+}
+.flight-bento .hangar {
+  grid-area: fleet;
+}
+.flight-bento .hangar > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  margin-top: 12px;
+}
+.flight-bento .hangar > div button {
+  min-width: 0;
+}
+.flight-bento .hangar .aircraft-window {
+  height: 88px;
+  display: grid;
+  align-content: center;
+}
+.flight-bento .hangar button > span:last-child {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.flight-bento .hangar small {
+  color: var(--muted);
+  margin-left: 9px;
+  font-weight: 400;
+}
+.flight-bento > footer {
+  padding: 20px 12px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flight-bento .jet-plane,
+  .flight-bento .postmark-seal,
+  .flight-bento .hangar .aircraft-portrait {
+    transition: translate 0.52s cubic-bezier(0.2, 0.78, 0.2, 1);
+  }
+  .flight-bento .wall button {
+    transition: transform 0.18s ease-out;
+  }
+  @media (hover: hover) {
+    .flight-bento .jet:hover .jet-plane {
+      translate: -1.5% 0;
+    }
+    .flight-bento .passport:hover .postmark-seal {
+      translate: 0 -4px;
+    }
+    .flight-bento .hangar button:hover .aircraft-portrait {
+      translate: 0 -4px;
+    }
+  }
+}
+@media (max-width: 1160px) {
+  .flight-bento {
+    padding-inline: 24px;
+  }
+  .flight-bento .wall {
+    gap: 16px;
+  }
+  .flight-bento .tile {
+    padding: 23px;
+  }
+  .flight-bento .recent {
+    padding-bottom: 14px;
+  }
+  .flight-bento .row {
+    font-size: 13px;
+  }
+  .flight-bento .row time,
+  .flight-bento .row span:last-child {
+    font-size: 12px;
+  }
+  .flight-bento .row b {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .flight-bento .row img {
+    width: 21px;
+  }
+}
+@media (max-width: 1010px) {
+  .flight-bento .wall {
+    grid-template-areas: 'hero hero hero hero hero hero hero chart chart chart chart chart' 'flights flights flights flights flights recent recent recent recent recent recent recent' 'stamps stamps stamps stamps fleet fleet fleet fleet fleet fleet fleet fleet';
+    grid-template-rows: 335px 268px 275px;
+  }
+  .flight-bento .jet-plane {
+    top: 65%;
+    width: 89%;
+  }
+  .flight-bento .pair {
+    font-size: 13px;
+  }
+  .flight-bento .pair b {
+    font-size: 57px;
+  }
+  .flight-bento .hangar > div {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 12px;
+  }
+  .flight-bento .hangar .aircraft-window {
+    height: 60px;
+  }
+  .flight-bento .hangar .aircraft-preview {
+    max-width: 215px;
+    margin: auto;
+  }
+  .flight-bento .hangar button > span:last-child {
+    font-size: 13px;
+  }
+  .flight-bento .signature {
+    font-size: 25px;
+  }
+  .flight-bento .chart .flight-atlas__controls button {
+    width: 31px;
+  }
+  .flight-bento .map-options {
+    left: 16px;
+    gap: 1px;
+  }
+  .flight-bento .map-options button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 820px) {
+  .flight-bento .wall {
+    grid-template-areas: 'hero hero' 'flights stamps' 'chart chart' 'recent recent' 'fleet fleet';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 407px 275px 410px 274px auto;
+  }
+  .flight-bento .jet-plane {
+    width: min(84%, 595px);
+    top: 64%;
+  }
+  .flight-bento .pair b {
+    font-size: 72px;
+  }
+  .flight-bento .pair {
+    font-size: 15px;
+  }
+  .flight-bento .topbar {
+    gap: 18px;
+    padding: 13px 0 17px;
+  }
+  .flight-bento .metric strong {
+    font-size: 38px;
+  }
+  .flight-bento .stats b {
+    font-size: 23px;
+  }
+}
+@media (max-width: 650px) {
+  .flight-bento {
+    padding: 0 15px 18px;
+  }
+  .flight-bento .wall {
+    grid-template-areas: 'hero' 'flights' 'chart' 'recent' 'stamps' 'fleet';
+    grid-template-columns: 100%;
+    grid-template-rows: clamp(306px, 74vw, 385px) 256px 321px 260px 228px auto;
+    gap: 14px;
+  }
+  .flight-bento .wall .tile {
+    padding: 21px;
+    border-radius: 23px;
+  }
+  .flight-bento .topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 1px 12px;
+  }
+  .flight-bento .signature {
+    gap: 2px;
+    font-size: 22px;
+  }
+  .flight-bento .signature img {
+    width: 34px;
+    height: 34px;
+  }
+  .flight-bento .tools select {
+    padding: 0 1px;
+    border: none;
+    font-size: 13px;
+  }
+  .flight-bento .passport .card-head,
+  .flight-bento .wall h2,
+  .flight-bento .jet-head > span {
+    font-size: 18px;
+  }
+  .flight-bento .jet-head time {
+    font-size: 13px;
+  }
+  .flight-bento .jet-base {
+    font-size: 13px;
+    gap: 10px;
+  }
+  .flight-bento .jet-base > span:not(.round) {
+    gap: 10px;
+  }
+  .flight-bento .pair {
+    top: 18%;
+    gap: 4%;
+    font-size: 12px;
+  }
+  .flight-bento .pair > span {
+    width: 37%;
+  }
+  .flight-bento .pair b {
+    font-size: clamp(42px, 13.5vw, 63px);
+  }
+  .flight-bento .jet-plane {
+    width: min(96%, 490px);
+    top: 66%;
+  }
+  .flight-bento .metric strong {
+    font-size: clamp(40px, 12vw, 48px);
+    margin: 11px 0 3px;
+  }
+  .flight-bento .metric > span,
+  .flight-bento .passport-count {
+    font-size: 13px;
+  }
+  .flight-bento .stats b {
+    font-size: 25px;
+  }
+  .flight-bento .hangar > div {
+    gap: 12px;
+  }
+  .flight-bento .hangar .aircraft-window {
+    height: 52px;
+  }
+  .flight-bento .hangar button > span:last-child {
+    font-size: 12px;
+  }
+  .flight-bento .hangar small {
+    margin-left: 5px;
+  }
+  .flight-bento .wall .recent {
+    padding-bottom: 10px;
+  }
+  .flight-bento .row {
+    grid-template-columns: 15% 28% 34% 23%;
+    font-size: 12px;
+  }
+  .flight-bento .row b {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .flight-bento .row img {
+    width: 19px;
+    margin-right: 4px;
+  }
+  .flight-bento .row time,
+  .flight-bento .row span:last-child {
+    font-size: 11px;
+  }
+  .flight-bento .postmark {
+    inset: 22% 0 0;
+  }
+  .flight-bento .postmark-seal {
+    left: 44%;
+    height: 89%;
+  }
+  .flight-bento .subview {
+    padding: 14px;
+  }
+  .flight-bento > footer {
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 374px) {
+  .flight-bento {
+    padding-inline: 10px;
+  }
+  .flight-bento .signature {
+    font-size: 19px;
+  }
+  .flight-bento .signature img {
+    width: 28px;
+  }
+  .flight-bento .row {
+    grid-template-columns: 22% 36% 42%;
+  }
+  .flight-bento .row span:last-child {
+    display: none;
+  }
+  .flight-bento .jet-base,
+  .flight-bento .pair {
+    font-size: 11px;
+  }
+  .flight-bento .postmark-seal {
+    left: 39%;
+    height: 85%;
+  }
+  .flight-bento .stats b {
+    font-size: 22px;
+  }
+}
+.site-main:has(.flight-bento) {
+  max-width: none;
+  padding-inline: 0;
+}
+body:has(.flight-bento) {
+  background: #f5f5f7;
+}
+html[data-theme='dark'] body:has(.flight-bento) {
+  background: #000;
+}
+.flight-bento {
+  font: 15px/1.7 var(--body);
+  color: var(--ink);
+}
+.flight-bento .topbar h1 {
+  font: inherit;
+  margin: 0 auto 0 0;
+}
+.flight-bento .wall h2,
+.flight-bento .passport .card-head {
+  font-family: var(--body);
+  text-transform: none;
+}
+.flight-bento .wall .card-head {
+  width: 100%;
+  gap: 5px;
+}
+.flight-bento .chart .card-head {
+  pointer-events: auto;
+}
+.flight-bento .chart .card-head .round {
+  margin: 0;
+}
+.flight-bento .chart .card-head svg {
+  width: 16px;
+}
+.flight-bento .jet {
+  text-align: center;
+}
+.flight-bento .pair > span {
+  white-space: nowrap;
+}
+.flight-bento .jet-location {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  justify-content: center;
+}
+.flight-bento .jet-location > span:not(.jet-city),
+.flight-bento .jet-delay {
+  flex-shrink: 0;
+}
+.flight-bento .jet-city {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.flight-bento .jet-delay {
+  font-variant-numeric: tabular-nums;
+}
+.flight-bento .wall.solo {
+  grid-template-areas: 'hero';
+  grid-template-columns: 100%;
+  grid-template-rows: clamp(306px, 74vw, 412px);
+  max-width: 720px;
+  margin: auto;
+}
+.flight-bento .empty-board {
+  justify-content: center;
+}
+.flight-bento .subview {
+  overflow: visible;
+  min-height: 48vh;
+}
+.flight-bento .flight-highlights {
+  margin-top: 18px;
+  border-radius: 24px;
+  background: var(--paper);
+  padding: 0 28px;
+}
+.flight-bento .flight-highlights[open] {
+  padding-bottom: 24px;
+}
+.flight-bento .flight-highlights summary {
+  font-weight: 600;
+  cursor: pointer;
+  padding: 18px 0;
+}
+.flight-bento .flight-highlights .flight-counter,
+.flight-bento .flight-highlights .souvenir-cover {
+  margin: 0;
+}
+.flight-bento footer p {
+  margin: 0;
+}
+@media (max-width: 650px) {
+  .flight-bento .flight-highlights {
+    padding-inline: 14px;
+  }
+  .flight-bento .jet-delay {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .flight-bento:lang(en) .jet-delay {
+    display: none;
+  }
+}
+.flight-bento:lang(en) .pair > span {
+  width: 39%;
+}
+.flight-bento:lang(en) .pair {
+  gap: 3%;
+}

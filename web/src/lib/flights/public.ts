@@ -1,3 +1,4 @@
+import { airportMap } from './airports'
 import { formatRegistration } from './registration'
 import type { FlightRecord } from './types'
 import { localDayStartUTC } from './time'
@@ -24,6 +25,7 @@ export function publicFlight(flight: FlightRecord) {
     from: flight.from,
     to: flight.to,
     divertedTo: flight.divertedTo,
+    divertedTimeZone: !dateHidden && flight.divertedTo ? airportMap.get(flight.divertedTo)?.timeZone : undefined,
     state: flight.state,
     departureLocal: dateHidden ? undefined : flight.departureLocal,
     arrivalLocal: dateHidden ? undefined : flight.arrivalLocal,
