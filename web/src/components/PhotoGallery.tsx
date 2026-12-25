@@ -1,7 +1,7 @@
 'use client'
 import Localized, { useLocale, useTranslator } from '@/components/Localized'
 import LoadingImage from './LoadingImage'
-import { useReelSnap } from './useReelSnap'
+import ContactSheet, { type Frame } from './ContactSheet'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { creditParts, creditsOf, personKey, withoutCredits, type CreditRole, type GalleryAlbum, type GalleryPhoto } from '@/lib/gallery'
@@ -73,7 +73,6 @@ export default function PhotoGallery({
 }) {
   const t = useTranslator()
   const locale = useLocale()
-  const [shown, setShown] = useState(0)
   const [picked, setPicked] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
   const [yearFilter, setYearFilter] = useState(() => (initialYear && /^\d{4}$/.test(initialYear) ? initialYear : 'all'))
@@ -82,7 +81,6 @@ export default function PhotoGallery({
   )
   const [photographerFilter, setPhotographerFilter] = useState(() => initialPhotographer?.trim() || 'all')
   const root = useRef<HTMLDivElement>(null)
-  const reelRef = useRef<HTMLElement>(null)
   const indexRef = useRef<HTMLElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLElement | null>(null)
@@ -123,9 +121,6 @@ export default function PhotoGallery({
   const sequence = useMemo(() => ordered.flatMap(album => album.photos.map(photo => ({ album, photo }))), [ordered])
   const current = selected === null ? null : sequence[selected]
   const isOpen = selected !== null
-  // The opening reel turns one photograph at a time, with a damped spring between them.
-  useReelSnap(reelRef, { enabled: !isOpen, frames: '.ff-frame', key: reel.map(album => album.id).join(',') })
-  const active = reel[shown] || reel[0]
   const still = filteredOrdered[picked] || filteredOrdered[0]
   const first = ordered.at(-1)
   const hasFilters = yearFilter !== 'all' || mediumFilter !== 'all' || photographerFilter !== 'all'
@@ -179,13 +174,12 @@ export default function PhotoGallery({
       node.querySelectorAll(selector).forEach(element => observer.observe(element))
       return observer
     }
-    node.dataset.watch = 'on'
-    let frames: IntersectionObserver, rows: IntersectionObserver
-    const reset = () => { frames?.disconnect(); rows?.disconnect(); frames = watch('.ff-frame', setShown); rows = watch('.ff-row', setPicked) }
+    let rows: IntersectionObserver
+    const reset = () => { rows?.disconnect(); rows = watch('.ff-row', setPicked) }
     reset()
     window.addEventListener('resize', reset)
-    return () => { frames.disconnect(); rows.disconnect(); window.removeEventListener('resize', reset) }
-  }, [reel, byYear])
+    return () => { rows.disconnect(); window.removeEventListener('resize', reset) }
+  }, [byYear])
 
   // Section entrances. Content stays visible if this never runs.
   useEffect(() => {
@@ -235,46 +229,42 @@ export default function PhotoGallery({
     indexRef.current?.scrollIntoView({ behavior: calm() ? 'instant' : 'smooth', block: 'start' })
   }
 
+  const frames: Frame[] = reel.map(album => {
+    const photo = album.photos[0]
+    const lines = creditParts(creditsFor(album, photo))
+    const byline = lines.find(line => line.role === 'photo') ?? lines[0]
+    const names = byline ? [...byline.names, ...(byline.me ? [t('gallery.me')] : [])] : []
+    const photographers = photo.photographers?.filter(person => !person.isSelf)
+    return {
+      slug: album.slug,
+      src: photo.display,
+      thumbnail: photo.thumbnail,
+      alt: photo.alt,
+      aspect: photo.width / photo.height,
+      caption: firstLine(album),
+      date: album.date,
+      meta: Object.fromEntries(exposureOf(photo).rows),
+      credit: byline && (
+        <div className="print-credit">
+          <span>{byline.selfPortrait ? t('gallery.selfPortrait') : t(ROLE_LABELS[byline.role])}</span>
+          <b>{names.map((name, i) => (
+            <span key={i}>
+              {i > 0 && (locale === 'en' ? ', ' : '、')}
+              {byline.role === 'photo' ? <PersonName name={name} photo={photo} id={photographers?.[i]?.id} /> : name}
+            </span>
+          ))}</b>
+        </div>
+      ),
+    }
+  })
+
   return <Localized><div className="ff-page" ref={root}>
-    <section id="ff-top" className="ff-reel" ref={reelRef} aria-labelledby="ff-title">
-      <h1 id="ff-title" className="ff-sr">Fursuit Friday</h1>
-      <div className="ff-side ff-side-start">
-        <p className="ff-word" aria-hidden="true">Fursuit</p>
-        <div className="ff-side-low">
-        {active && <div className="ff-side-label" aria-hidden="true" key={active.id}>
-          {when(active)}
-          {captionOf(active) && <p className="ff-caption" data-i18n="off">{captionOf(active)}</p>}
-          {credit(active, active.photos[0], false)}
-        </div>}
-        <div className="ff-side-foot">
-          {ordered.length > reel.length && <a className="ff-down" href="#ff-index">{"@i18n:gallery.browseAll@"}</a>}
-        </div>
-        </div>
-      </div>
-
-      <ol className="ff-frames" aria-label={t(message('gallery.reelLabel', reel.length))}>{reel.map((album, index) => {
-        const photo = album.photos[0]
-        return <li key={album.id} className="ff-frame" data-index={index} data-on={index === shown} style={ratio(photo)}>
-          <figure>
-            <button className="ff-frame-photo" onClick={e => open(album.slug, e.currentTarget)} aria-label={`${t("@i18n:ui.enlarge@")}: ${spoken(album.date)} ${captionOf(album)}`}>
-              <LoadingImage data-i18n="off" src={photo.display} width={photo.width} height={photo.height} alt={photo.alt} loading={index < 2 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : 'auto'} />
-            </button>
-            <figcaption className="ff-frame-caption">
-              {when(album)}
-              {captionOf(album) && <p className="ff-caption" data-i18n="off">{captionOf(album)}</p>}
-              {credit(album)}
-              <Readout photo={photo} />
-            </figcaption>
-          </figure>
-        </li>
-      })}
-      {!reel.length && <li className="ff-empty">{ordered.length ? <a href="#ff-index">{"@i18n:gallery.browseAll@"}</a> : "@i18n:gallery.empty@"}</li>}</ol>
-
-      <div className="ff-side ff-side-end">
-        <p className="ff-word" aria-hidden="true">Friday</p>
-        <div className="ff-side-low">{active && <div className="ff-side-label" aria-hidden="true" key={active.id}><Readout photo={active.photos[0]} /></div>}</div>
-      </div>
-    </section>
+    {frames.length ? <ContactSheet frames={frames} onDetails={open} /> : (
+      <section id="ff-top" className="ff-empty">
+        <h1>Fursuit Friday</h1>
+        {ordered.length ? <a href="#ff-index">{"@i18n:gallery.browseAll@"}</a> : "@i18n:gallery.empty@"}
+      </section>
+    )}
 
     {(ordered.length > 0) && <section id="ff-index" ref={indexRef} className="ff-index" aria-labelledby="ff-index-heading">
       <header className="ff-index-head">

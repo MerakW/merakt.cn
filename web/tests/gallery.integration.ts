@@ -10,6 +10,7 @@ process.env.DATABASE_URL = 'file:' + join(directory, 'test.db')
 process.env.MEDIA_DIR = join(directory, 'media')
 const { getPayload } = await import('payload')
 const { default: config } = await import('../src/payload.config')
+const { getGallery } = await import('../src/lib/gallery-server')
 const { publicAlbum } = await import('../src/lib/gallery')
 const payload = await getPayload({ config })
 try {
@@ -27,6 +28,9 @@ try {
   const visible = await payload.find({ collection: 'albums', depth: 1, overrideAccess: false })
   assert.equal(publicAlbum(visible.docs[0])?.photos[0].caption, '配文')
   assert.equal(publicAlbum(visible.docs[0])?.photos[0].credit, '摄影署名')
+  assert.equal((await getGallery())[0]?.photos[0]?.id, upload.id)
+  await payload.update({ collection: 'media', id: upload.id, user, overrideAccess: false, data: { visibility: 'private' } })
+  assert.deepEqual(await getGallery(), [])
   await assert.rejects(payload.create({ collection: 'media', overrideAccess: false, data: { alt: '匿名上传', visibility: 'public' }, filePath: resolve('public/identity/merak-avatar.webp') }))
   console.log('PASS: authenticated upload, generated slug, drafts, private media, publishing, caption/credit, anonymous rejection')
 } finally { await payload.destroy() }

@@ -34,3 +34,24 @@ test('end credits merge confirmed aliases within each role',()=>{
  assert.doesNotMatch(html,/FurryPorridge|稀饭|XwHuan14708|完蛋了我忘了/)
  for(const name of ['熙帆','妄欢','Mr_Qingning']) assert.equal(html.split(`>${name}</span>`).length-1,2)
 })
+
+test('contact sheet shows the latest six stills, linked photographer and actual exposure', () => {
+  const photos = Array.from({ length: 7 }, (_, i) => ({
+    ...album, id: i + 1, slug: 'issue-' + i, date: '2025-01-0' + (i + 1),
+    photos: [{
+      ...album.photos[0], id: i + 1, display: '/issue-' + i + '.jpg',
+      photographers: [{ id: 1, name: 'A Lee', url: 'https://example.com/lee' }],
+      exposure: { medium: 'digital' as const, camera: 'Camera A', aperture: 'F/2.8', iso: 200 },
+    }],
+  }))
+  const video = { ...album, id: 8, date: '2025-01-08', photos: [{ ...album.photos[0], video: true }] }
+  const html = render([...photos, video], 'en')
+  const sheet = html.split('class="print-room"')[1].split('<dialog')[0]
+  assert.equal(sheet.match(/aria-pressed=/g)?.length, 6)
+  assert.match(sheet, /src="\/issue-6.jpg"[^>]+aria-hidden="false"/)
+  assert.doesNotMatch(sheet, /issue-0.jpg|@i18n:/)
+  assert.match(sheet, /href="https:\/\/example.com\/lee"/)
+  assert.match(sheet, /Camera A/)
+  assert.match(sheet, /ƒ\/2.8/)
+  assert.equal(html.match(/class="ff-row"/g)?.length, 8)
+})
