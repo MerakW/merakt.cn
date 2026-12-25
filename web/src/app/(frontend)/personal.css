@@ -1,23 +1,97 @@
 .profile-page,.manage-home{padding:28px 0 48px}
-.profile-bento-page{--apple-sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;--apple-surface:#ffffff;--apple-wall:#e6ebf3;--apple-subtle:#f2f4f8;--apple-shadow:0 2px 14px rgba(15,23,42,.05),0 0 0 1px rgba(15,23,42,.05);--apple-shadow-hover:0 14px 34px rgba(15,23,42,.09),0 0 0 1px rgba(35,73,237,.18);font-family:var(--apple-sans)}
+.profile-bento-page{--apple-sans:system-ui,"PingFang SC",sans-serif;--apple-surface:#ffffff;--apple-wall:#e6ebf3;--apple-subtle:#f2f4f8;--apple-shadow:0 2px 14px rgba(15,23,42,.05),0 0 0 1px rgba(15,23,42,.05);--apple-shadow-hover:0 14px 34px rgba(15,23,42,.09),0 0 0 1px rgba(35,73,237,.18);font-family:var(--apple-sans);padding:14px 16px 8px}
 html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#0b111d;--apple-subtle:#202d44;--apple-shadow:0 6px 24px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.08);--apple-shadow-hover:0 16px 36px rgba(0,0,0,.46),0 0 0 1px rgba(145,173,255,.28)}
 
-/* Apple Keynote Bento Wall — Mathematically locked grid-template-areas */
+/* Full-Screen Immersive Bento Canvas on /merak */
+body:has(.profile-bento-page){background:#e6ebf3}
+html[data-theme=dark] body:has(.profile-bento-page){background:#0b111d}
+body:has(.profile-bento-page) .site-main{max-width:none;margin:0;padding:0}
+body:has(.profile-bento-page) .tower-launch{
+  margin:22px auto 0;padding:7px 14px;border-radius:999px;gap:8px;
+  font:500 11.5px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  letter-spacing:.01em;color:rgba(15,23,42,.62);
+  background:rgba(15,23,42,.045);border:1px solid rgba(15,23,42,.07);
+  box-shadow:none;
+  transition:background .18s ease,color .18s ease,transform .18s cubic-bezier(.22,1,.36,1);
+}
+body:has(.profile-bento-page) .tower-launch kbd{
+  padding:2px 6px;border-radius:6px;border:1px solid rgba(15,23,42,.1);
+  background:rgba(255,255,255,.65);color:rgba(15,23,42,.65);font-size:10.5px;
+}
+body:has(.profile-bento-page) .tower-launch:hover{background:rgba(15,23,42,.08);color:#0f172a;transform:translateY(-1px)}
+html[data-theme=dark] body:has(.profile-bento-page) .tower-launch{
+  color:rgba(255,255,255,.68);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.09);
+}
+html[data-theme=dark] body:has(.profile-bento-page) .tower-launch kbd{
+  border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:rgba(255,255,255,.78);
+}
+html[data-theme=dark] body:has(.profile-bento-page) .tower-launch:hover{background:rgba(255,255,255,.11);color:#ffffff}
+body:has(.profile-bento-page) .tower-dock-pill{bottom:92px}
+
+/* SwiftUI Settings / About Canvas-Native Centered Footer */
+body:has(.profile-bento-page) .site-footer{
+  max-width:680px;margin:18px auto 100px;padding:18px 16px 0;
+  border-top:1px solid rgba(15,23,42,.08);border-radius:0;
+  background:transparent;box-shadow:none;
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;
+  font:400 12px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  color:rgba(15,23,42,.48);
+}
+html[data-theme=dark] body:has(.profile-bento-page) .site-footer{
+  border-top-color:rgba(255,255,255,.09);color:rgba(255,255,255,.46);
+}
+body:has(.profile-bento-page) .footer-identity{
+  order:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;
+  font-size:11.5px;
+}
+body:has(.profile-bento-page) .site-footer strong{
+  font:600 12.5px/1 -apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;
+  letter-spacing:-.01em;color:rgba(15,23,42,.72);
+}
+html[data-theme=dark] body:has(.profile-bento-page) .site-footer strong{color:rgba(255,255,255,.78)}
+body:has(.profile-bento-page) .footer-revision{
+  display:inline-flex;flex-direction:row;align-items:center;gap:8px;
+  padding:3px 10px;border-radius:999px;
+  background:rgba(15,23,42,.045);border:1px solid rgba(15,23,42,.06);
+  color:rgba(15,23,42,.56);font-size:10.5px;transition:background .16s ease,color .16s ease;
+}
+body:has(.profile-bento-page) .footer-revision:hover{background:rgba(15,23,42,.08);color:#0f172a}
+html[data-theme=dark] body:has(.profile-bento-page) .footer-revision{
+  background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);color:rgba(255,255,255,.58);
+}
+html[data-theme=dark] body:has(.profile-bento-page) .footer-revision:hover{background:rgba(255,255,255,.11);color:#ffffff}
+body:has(.profile-bento-page) .footer-links{
+  order:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;
+  font:500 12px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  color:rgba(15,23,42,.62);
+}
+html[data-theme=dark] body:has(.profile-bento-page) .footer-links{color:rgba(255,255,255,.62)}
+body:has(.profile-bento-page) .footer-links a{transition:color .16s ease}
+body:has(.profile-bento-page) .footer-links a:hover{color:#007aff}
+html[data-theme=dark] body:has(.profile-bento-page) .footer-links a:hover{color:#0a84ff}
+
 .bento-wall{
+  width:100%;
+  max-width:1920px;
+  margin:0 auto;
   display:grid;
   grid-template-columns:repeat(12,minmax(0,1fr));
   grid-template-areas:
-    "portrait portrait portrait where    where    clock    clock    boinc    boinc    boinc    boinc    boinc"
-    "portrait portrait portrait hero     hero     hero     hero     boinc    boinc    boinc    boinc    boinc"
-    "flights  flights  flights  hero     hero     hero     hero     gallery  gallery  gallery  gallery  gallery"
+    "portrait portrait portrait hero     hero     hero     hero     hero     where    where    clock    clock"
     "interest interest interest interest interest interest interest interest interest interest interest interest"
+    "flights  flights  flights  flights  gallery  gallery  gallery  gallery  gallery  radio    radio    radio"
     "status   status   status   status   status   github   github   github   github   pulse    pulse    pulse"
-    "radio    radio    radio    origin   origin   origin   origin   origin   comms    comms    comms    comms"
+    "boinc    boinc    boinc    boinc    boinc    origin   origin   origin   origin   comms    comms    comms"
     "projects projects projects projects projects projects projects projects projects projects projects projects";
   gap:14px;
-  padding:16px;
-  border-radius:34px;
-  background:var(--apple-wall);
+  padding:0;
+  border-radius:0;
+  background:transparent;
+}
+@keyframes bento-tile-bloom{from{opacity:.9;transform:translateY(4px)}to{opacity:1;transform:none}}
+.bento-wall>.bento-card,.bento-wall>.bento-base-stack,.bento-interests-mosaic>.bento-micro{animation:bento-tile-bloom .22s ease-out}
+@media(prefers-reduced-motion:reduce){
+  .bento-wall,.bento-wall>.bento-card,.bento-wall>.bento-base-stack,.bento-interests-mosaic>.bento-micro{animation:none!important}
 }
 
 /* Base Apple Card — MUST come BEFORE card-specific surface backgrounds */
@@ -37,7 +111,7 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-base-stack{grid-area:clock;display:grid;grid-template-rows:1fr 1fr;gap:14px;min-width:0}
 .bento-boinc{grid-area:boinc;justify-content:space-between;background:linear-gradient(135deg,#0c2f96 0%,#1d53e8 54%,#2f78ff 100%);color:#fff;box-shadow:0 12px 30px rgba(20,62,188,.24),inset 0 1px 0 rgba(255,255,255,.22)}
 .bento-hero{grid-area:hero;justify-content:center;align-items:center;text-align:center;padding:30px 26px;color:#fff;background:#2349ed;box-shadow:0 16px 38px rgba(35,73,237,.28),inset 0 1px 0 rgba(255,255,255,.32);--mx:50%;--my:40%}
-.bento-flights{grid-area:flights;align-items:stretch;justify-content:space-between;text-align:left;color:#ffffff;background:linear-gradient(155deg,#090e38 0%,#141f5c 58%,#22357a 100%);box-shadow:0 12px 28px rgba(9,14,56,.26),inset 0 1px 0 rgba(255,255,255,.16)}
+.bento-flights{grid-area:flights;isolation:isolate;align-items:stretch;justify-content:space-between;text-align:left;color:#ffffff;background:#03060b;box-shadow:0 12px 28px rgba(3,6,11,.32),inset 0 0 0 1px rgba(255,255,255,.1)}
 .bento-gallery{grid-area:gallery;justify-content:space-between;background:#ffffff;color:var(--ink)}
 .bento-status{grid-area:status;justify-content:flex-start;gap:14px;background:linear-gradient(145deg,#121826 0%,#1a2438 100%);color:#f2f6ff;box-shadow:0 10px 28px rgba(10,16,30,.22),inset 0 1px 0 rgba(255,255,255,.1)}
 .bento-github{grid-area:github;justify-content:flex-start;gap:14px;background:linear-gradient(165deg,#ffffff 0%,#f3f6fc 100%)}
@@ -133,44 +207,18 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-portrait img{width:min(100%,230px);height:auto;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 18px 26px rgba(17,27,56,.15))}
 .bento-portrait-foot{width:100%;display:flex;justify-content:center}
 
-/* Flighty / Jumpseat Deep-Navy Passport Card */
-.bento-flights:hover{color:#ffffff;box-shadow:0 18px 40px rgba(9,14,56,.36),inset 0 1px 0 rgba(255,255,255,.24)}
-.bento-passport-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.bento-passport-title{display:grid;gap:3px;min-width:0}
-.bento-passport-head strong{font:700 13.5px/1.15 var(--apple-sans);letter-spacing:.035em;color:#ffffff}
-.bento-passport-head span{font:500 9.5px/1.2 var(--mono);letter-spacing:.08em;color:rgba(196,214,255,.68)}
-.bento-passport-globe{flex:none;display:grid;place-items:center;margin:-8px -6px -8px 0}
-.bento-earth-svg{width:68px;height:55px;display:block;overflow:visible;filter:drop-shadow(0 6px 14px rgba(0,10,40,.35))}
-.bento-orbit-back{fill:none;stroke:rgba(186,230,253,.22);stroke-width:1.1;stroke-dasharray:2.5 3}
-.bento-orbit-track{fill:none;stroke:rgba(186,230,253,.4);stroke-width:1.2;stroke-dasharray:2.5 3}
-.bento-orbit-progress{fill:none;stroke-width:2.1;stroke-linecap:round;stroke-dashoffset:84;animation:earth-orbit-in 1.6s cubic-bezier(.22,1,.36,1) .2s forwards}
-@keyframes earth-orbit-in{to{stroke-dashoffset:var(--orbit-offset,64)}}
-.bento-orbit-dot{filter:drop-shadow(0 0 5px #7dd3fc)}
-.bento-passport-main{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;align-items:start}
-.bento-passport-col{display:grid;gap:2px;min-width:0}
-.bento-passport-label{font:600 9.5px/1.2 var(--apple-sans);letter-spacing:.08em;color:rgba(196,214,255,.7)}
-.bento-passport-big{font:700 clamp(22px,2vw,28px)/1.04 var(--apple-sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#ffffff;white-space:nowrap}
-.bento-passport-big small{font:600 13px/1 var(--apple-sans);color:rgba(219,232,255,.78);margin-left:3px}
-.bento-celestial-bars{display:grid;gap:7px}
-.bento-celestial-bar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;height:28px;padding:0 11px 0 3px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
-.bento-celestial-fill{position:absolute;inset:0 auto 0 0;min-width:28px;border-radius:999px;background:linear-gradient(90deg,#4f46e5 0%,#7c5cff 55%,#9b7bff 100%);overflow:hidden;z-index:0;transform-origin:left center;transform:scaleX(.08);opacity:.6;transition:transform 1.85s cubic-bezier(.16,1,.3,1) .12s,opacity .4s ease .12s}
-.bento-celestial-fill-2{transition-delay:.38s}
-.bento-celestial-bars[data-ready=true] .bento-celestial-fill{transform:scaleX(1);opacity:1}
-.bento-celestial-fill::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,rgba(255,255,255,.28) 50%,transparent 75%);transform:translateX(-120%);animation:celestial-sheen 5.2s cubic-bezier(.4,0,.2,1) 1.8s infinite}
-.bento-celestial-fill-2::after{animation-delay:2.2s}
-@keyframes celestial-sheen{0%{transform:translateX(-120%)}28%,100%{transform:translateX(140%)}}
-@media(prefers-reduced-motion:reduce){.bento-celestial-fill{transform:scaleX(1);opacity:1;transition:none}.bento-celestial-fill::after{display:none}}
-.bento-celestial-icon{position:relative;z-index:1;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#0b1236;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.bento-celestial-icon svg{width:20px;height:20px;display:block}
-.bento-celestial-text{position:relative;z-index:1;font:500 11.5px/1 var(--apple-sans);color:rgba(241,245,255,.92);white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(6,10,36,.4)}
-.bento-celestial-text b{font-weight:700;color:#ffffff}
-.bento-passport-row{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12)}
-.bento-passport-row>div{display:grid;gap:2px;min-width:0}
-.bento-passport-row dt{font:600 9px/1.2 var(--apple-sans);letter-spacing:.06em;color:rgba(196,214,255,.64)}
-.bento-passport-row dd{margin:0;font:700 15px/1.1 var(--apple-sans);font-variant-numeric:tabular-nums;color:#ffffff}
-.bento-passport-route{font-family:var(--mono)!important;font-size:12px!important;letter-spacing:.01em;white-space:nowrap}
-.bento-passport-cta{display:flex;align-items:center;justify-content:space-between;padding:9px 13px;border-radius:12px;background:rgba(255,255,255,.13);backdrop-filter:blur(8px);font:600 12px/1 var(--apple-sans);color:#ffffff;transition:background .18s}
-.bento-flights:hover .bento-passport-cta{background:rgba(255,255,255,.2)}
+/* Cumulative Flight Distance Card (matching /flights Horizon dot-matrix Earth) */
+.bento-flights:hover{color:#ffffff;box-shadow:0 18px 40px rgba(3,6,11,.42),inset 0 0 0 1px rgba(145,173,255,.24)}
+.bento-flights .horizon{position:absolute;inset:auto 0 0;width:100%;height:54%;z-index:0;pointer-events:none;filter:drop-shadow(0 -4px 12px #368fee6e);overflow:hidden}
+.bento-distance-metric,.bento-distance-stats{position:relative;z-index:1}
+.bento-distance-metric{display:grid;gap:2px}
+.bento-distance-metric h2{margin:0;font:600 18px/1.2 var(--apple-sans);letter-spacing:-.02em;color:#ffffff}
+.bento-distance-metric strong{display:block;margin:12px 0 4px;font:700 clamp(36px,3.2vw,48px)/1.06 var(--apple-sans);letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:#ffffff;white-space:nowrap}
+.bento-distance-metric small{font:600 .44em/1 var(--apple-sans);letter-spacing:-.02em;color:rgba(255,255,255,.9)}
+.bento-distance-metric>span{font:500 13.5px/1.35 var(--apple-sans);color:#bfc7d3}
+.bento-distance-stats{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:auto;padding-top:78px}
+.bento-distance-stats>span{display:inline-flex;align-items:baseline;gap:5px;font:500 13px/1.1 var(--apple-sans);color:#bfc7d3;white-space:nowrap}
+.bento-distance-stats b{font:700 25px/1 var(--apple-sans);letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:#ffffff}
 
 /* Stacked Mini Cards (Clock + METAR) */
 .bento-mini{padding:14px 16px;gap:5px;justify-content:space-between;border-radius:22px;background:#ffffff}
@@ -347,15 +395,18 @@ html[data-theme=dark] .profile-bento-page{--apple-surface:#172133;--apple-wall:#
 .bento-micro-furry:hover .bento-furry-arrow{background:rgba(255,255,255,.34);transform:translate(1px,-1px)}
 .bento-furry-title{position:absolute;left:18px;bottom:15px;font:700 22px/1.1 var(--apple-sans);letter-spacing:-.024em;color:#ffffff;text-shadow:0 2px 12px rgba(0,0,0,.35)}
 /* Col 6-9 Rows 1 & 2: Pure Centered Keynote Statement Strips */
-.bento-micro-strip{grid-column:6 / span 4;display:flex;align-items:center;justify-content:center;gap:12px;padding:16px 22px;background:#ffffff}
+.bento-micro-strip{grid-column:6 / span 4;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 16px;background:#ffffff}
 .bento-strip-av{grid-row:1}
 .bento-apron-bg{position:absolute;inset:0;width:100%;height:100%;color:#0284c7;pointer-events:none;z-index:0}
 .bento-strip-f1{grid-row:2;background-image:radial-gradient(rgba(225,6,0,.05) 1px,transparent 1px);background-size:18px 18px}
-.bento-strip-glyph,.bento-f1-logo,.bento-micro-strip h3{position:relative;z-index:1}
+.bento-f1-watermark{position:absolute;right:14px;top:50%;width:92px;height:25px;transform:translateY(-50%);color:#e10600;opacity:.08;pointer-events:none;user-select:none;z-index:0}
+.bento-strip-glyph,.bento-f1-logo,.bento-lh-badge,.bento-micro-strip h3{position:relative;z-index:1}
 .bento-strip-glyph{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none}
 .bento-strip-glyph svg{width:24px;height:24px}
-.bento-f1-logo{width:64px;height:16px;flex:none;display:block}
-.bento-micro-strip h3{margin:0;font:700 clamp(17px,1.55vw,21px)/1.15 var(--apple-sans);letter-spacing:-.022em;color:#1d1d1f;white-space:nowrap}
+.bento-f1-logo{width:52px;height:13px;flex:none;display:block}
+.bento-lh-badge{display:inline-flex;align-items:center;justify-content:center;padding:5px 8px;border-radius:8px;background:#0e1117;box-shadow:inset 0 0 0 1px rgba(252,252,78,.28);flex:none}
+.bento-lh-logo{width:46px;height:12.5px;color:#fcfc4e;flex:none;display:block}
+.bento-micro-strip h3{margin:0;font:700 clamp(16px,1.45vw,20px)/1.15 var(--apple-sans);letter-spacing:-.022em;color:#1d1d1f;white-space:nowrap}
 .bento-micro-strip em{font-style:normal}
 .kw-sky{color:#007aff}
 .kw-ferrari{color:#e10600}
@@ -439,7 +490,7 @@ html[data-theme=dark] .bento-where-edit-btn{background:rgba(255,255,255,.18);col
 html[data-theme=dark] .bento-where-time{color:#a8b8d2}
 html[data-theme=dark] .bento-where-primary{color:#ffffff}
 html[data-theme=dark] .bento-where-secondary{color:#cbd5e1}
-html[data-theme=dark] .bento-flights{background:linear-gradient(155deg,#0c1242 0%,#162368 58%,#22357a 100%)}
+html[data-theme=dark] .bento-flights{background:#03060b;box-shadow:0 12px 28px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.1)}
 html[data-theme=dark] .bento-mini:not(.bento-clock-card){background:#172235}
 html[data-theme=dark] .bento-wx-card{background:linear-gradient(155deg,#172235 0%,#152942 100%)}
 html[data-theme=dark] .bento-gallery,html[data-theme=dark] .bento-comms,html[data-theme=dark] .bento-events,html[data-theme=dark] .bento-micro-words,html[data-theme=dark] .bento-micro-strip{background:#172133}
@@ -451,6 +502,8 @@ html[data-theme=dark] .bento-sky-orb-2{background:radial-gradient(circle,#0e7490
 html[data-theme=dark] .bento-sky-orb-3{background:radial-gradient(circle,#334155 0%,#0f172a 60%,transparent 100%)}
 html[data-theme=dark] .bento-micro-sky span{color:rgba(203,213,225,.82)}
 html[data-theme=dark] .bento-strip-f1{background-image:radial-gradient(rgba(248,113,113,.08) 1px,transparent 1px)}
+html[data-theme=dark] .bento-f1-watermark{color:#fcfc4e;opacity:.09}
+html[data-theme=dark] .bento-lh-badge{background:#090c12;box-shadow:inset 0 0 0 1px rgba(252,252,78,.36)}
 html[data-theme=dark] .kw-sky{color:#38bdf8}
 html[data-theme=dark] .kw-ferrari{color:#f87171}
 html[data-theme=dark] .kw-cobalt{color:#818cf8}
@@ -486,8 +539,7 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
 .odometer{display:inline-flex;align-items:baseline;font-variant-numeric:tabular-nums;line-height:1.08}
 .odometer-static{display:inline-block;line-height:1.08}
 .odometer-digit{display:inline-block;height:1.08em;line-height:1.08em;overflow:hidden;vertical-align:bottom}
-.odometer-reel{display:flex;flex-direction:column;will-change:transform;transition-property:transform;transition-timing-function:cubic-bezier(.16,1,.3,1)}
-.odometer-cell{display:block;height:1.08em;line-height:1.08em;text-align:center}
+.odometer-reel{display:block;white-space:pre;line-height:1.08em;text-align:center;transition-property:transform;transition-timing-function:cubic-bezier(.16,1,.3,1)}
 
 /* Manage home (preserved) */
 .manage-home{max-width:950px;margin:auto}.manage-home h1{font-size:42px}.manage-login{display:inline-block;background:var(--blue);color:white;padding:14px 22px;margin:15px 0 35px}.manage-shortcuts{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}.manage-shortcuts>a{border:1px solid var(--line);padding:25px}.manage-shortcuts h2{font-size:21px}.manage-shortcuts p,.upload-guide{font-size:14px;line-height:1.9}.upload-guide{margin-top:40px}.upload-guide li{padding:7px 0}
@@ -498,9 +550,9 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
     grid-template-columns:repeat(8,minmax(0,1fr));
     grid-template-areas:
       "hero     hero     hero     hero     hero     portrait portrait portrait"
+      "interest interest interest interest interest interest interest interest"
       "boinc    boinc    boinc    boinc    boinc    where    where    where"
       "clock    clock    clock    flights  flights  radio    radio    radio"
-      "interest interest interest interest interest interest interest interest"
       "gallery  gallery  gallery  gallery  gallery  gallery  gallery  gallery"
       "github   github   github   github   pulse    pulse    pulse    pulse"
       "status   status   status   status   status   comms    comms    comms"
@@ -508,6 +560,11 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
       "projects projects projects projects projects projects projects projects";
   }
   .bento-gallery-thumb{aspect-ratio:4 / 3}
+  .bento-micro-strip{gap:8px;padding:14px}
+  .bento-f1-logo{width:42px;height:11px}
+  .bento-lh-badge{padding:4px 6px}
+  .bento-lh-logo{width:36px;height:10px}
+  .bento-micro-strip h3{font-size:15px}
 }
 
 /* Breakpoint 3: Tablet (640px–899px) -> Locked 6-col grid */
@@ -516,8 +573,8 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
     grid-template-columns:repeat(6,minmax(0,1fr));
     grid-template-areas:
       "hero     hero     hero     hero     hero     hero"
-      "portrait portrait portrait where    where    where"
       "interest interest interest interest interest interest"
+      "portrait portrait portrait where    where    where"
       "clock    clock    clock    flights  flights  flights"
       "boinc    boinc    boinc    boinc    boinc    boinc"
       "status   status   status   status   status   status"
@@ -526,8 +583,8 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
       "radio    radio    radio    origin   origin   origin"
       "projects projects projects projects projects projects"
       "comms    comms    comms    comms    comms    comms";
-    padding:14px;
-    border-radius:28px;
+    padding:0;
+    border-radius:0;
     gap:12px;
   }
   .bento-card{padding:20px;border-radius:22px}
@@ -543,13 +600,13 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
 
 /* Breakpoint 4: Mobile (420px–639px) -> Locked 1-col with smart 2-col micro-grids */
 @media(max-width:639px){
-  .profile-page{padding:18px 0 36px}
+  .profile-page{padding:12px 10px 8px}
   .bento-wall{
     grid-template-columns:1fr;
     grid-template-areas:
       "hero"
-      "portrait"
       "interest"
+      "portrait"
       "where"
       "clock"
       "boinc"
@@ -562,8 +619,8 @@ html[data-theme=dark] .bento-status{background:linear-gradient(145deg,#131b2c 0%
       "origin"
       "projects"
       "comms";
-    padding:10px;
-    border-radius:24px;
+    padding:0;
+    border-radius:0;
     gap:10px;
   }
   .bento-card{padding:18px;border-radius:20px;gap:12px}

@@ -1,4 +1,4 @@
-import { fetchGitHubProfile } from '@/lib/github-profile'
+import { publicTelemetry } from '@/lib/public-telemetry'
 import { clientIP, createRateLimiter } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -15,10 +15,10 @@ export async function GET(request: Request) {
     )
   }
 
-  const payload = await fetchGitHubProfile()
+  const payload = publicTelemetry.github.read()
   return Response.json(payload, {
     headers: {
-      'Cache-Control': 'public, max-age=300, stale-while-revalidate=600',
+      'Cache-Control': payload.status === 'unavailable' ? 'no-store' : 'public, max-age=300, stale-while-revalidate=600',
     },
   })
 }

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-const DIGITS_ONCE = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
-const DIGITS_TWICE = [...DIGITS_ONCE, ...DIGITS_ONCE] as const
+const DIGITS_ONCE = Array.from('0123456789').join('\n')
+const DIGITS_TWICE = DIGITS_ONCE + '\n' + DIGITS_ONCE
 
 export default function CountUp({
   value,
@@ -110,16 +110,12 @@ export default function CountUp({
             <span
               className="odometer-reel"
               style={{
-                transform: inView ? `translate3d(0, -${targetStep * 1.08}em, 0)` : 'translate3d(0, 0, 0)',
+                transform: inView ? `translate3d(0, -${targetStep * (useExtraLap ? 5 : 10)}%, 0)` : 'translate3d(0, 0, 0)',
                 transitionDuration: `${stepDuration}ms`,
                 transitionDelay: `${stepDelay}ms`,
               }}
             >
-              {reel.map((d, i) => (
-                <span key={i} className="odometer-cell">
-                  {d}
-                </span>
-              ))}
+              {reel}
             </span>
           </span>
         )

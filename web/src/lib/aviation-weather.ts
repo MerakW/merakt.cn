@@ -1,6 +1,6 @@
 export const DEFAULT_WEATHER_STATION = 'ZSHC'
 
-const CACHE_TTL_MS = 10 * 60 * 1000
+const WEATHER_TTL_MS = 10 * 60 * 1000
 const MAX_CACHE_ENTRIES = 64
 const DEFAULT_TIMEOUT_MS = 4500
 
@@ -377,24 +377,13 @@ export async function fetchAviationWeather(options: {
   }
 
   if (process.env.PIT_LANE_METAR === '0') {
-    return {
-      station,
-      fetchedAt: new Date(nowMs).toISOString(),
-      cached: false,
-      offline: true,
-      metarRaw: null,
-      metarSummary: null,
-      tafRaw: null,
-      atis: null,
-      source: 'offline',
-      error: 'Live aviation weather disabled (PIT_LANE_METAR=0)',
-    }
+    return unavailableWeather(station, nowMs)
   }
 
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const existing = weatherCache.get(station)
-  const cacheFresh = !options.refresh && existing && nowMs - existing.fetchedAtMs < CACHE_TTL_MS
+  const cacheFresh = !options.refresh && existing && nowMs - existing.fetchedAtMs < WEATHER_TTL_MS
 
   let metarRaw = cacheFresh ? existing.metarRaw : null
   let tafRaw = cacheFresh ? existing.tafRaw : undefined
@@ -472,5 +461,21 @@ export async function fetchAviationWeather(options: {
     ...(options.includeAtis ? { atis } : {}),
     source: hasLiveData ? 'aviationweather.gov' : 'unavailable',
     ...(hasLiveData ? {} : { error: `No live weather feed found for ${station}` }),
+  }
+}
+
+export function unavailableWeather(station = DEFAULT_WEATHER_STATION, now = Date.now()): AviationWeatherPayload {
+  const offline = process.env.PIT_LANE_METAR === '0'
+  return {
+    station,
+    fetchedAt: new Date(now).toISOString(),
+    cached: false,
+    offline,
+    metarRaw: null,
+    metarSummary: null,
+    tafRaw: null,
+    atis: null,
+    source: offline ? 'offline' : 'unavailable',
+    error: offline ? 'Live aviation weather disabled (PIT_LANE_METAR=0)' : `No live weather feed found for ${station}`,
   }
 }

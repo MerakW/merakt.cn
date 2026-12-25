@@ -1,7 +1,8 @@
+import { telemetryIntervalMs } from './telemetry-intervals'
+
 export const GITHUB_USERNAME = 'MerakW'
 export const GITHUB_PROFILE_URL = 'https://github.com/MerakW'
 
-const CACHE_TTL_MS = 15 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 5000
 
 export interface GitHubRepoSummary {
@@ -179,7 +180,7 @@ export async function fetchGitHubProfile(options: {
   textFetcher?: (url: string, timeoutMs: number) => Promise<string>
 } = {}): Promise<GitHubProfilePayload> {
   const now = Date.now()
-  if (!options.refresh && cachedGithub && now - cachedGithub.fetchedAtMs < CACHE_TTL_MS) {
+  if (!options.refresh && cachedGithub && now - cachedGithub.fetchedAtMs < telemetryIntervalMs.github) {
     return { ...cachedGithub.payload, cached: true }
   }
 
@@ -225,18 +226,22 @@ export async function fetchGitHubProfile(options: {
     if (cachedGithub) {
       return { ...cachedGithub.payload, cached: true }
     }
-    return {
-      username: GITHUB_USERNAME,
-      profileUrl: GITHUB_PROFILE_URL,
-      status: 'unavailable',
-      publicRepos: null,
-      followers: null,
-      totalStars: null,
-      totalContributions: null,
-      contributions: [],
-      latestRepo: null,
-      fetchedAt: new Date(now).toISOString(),
-      cached: false,
-    }
+    return unavailableGitHubProfile(now)
+  }
+}
+
+export function unavailableGitHubProfile(now = Date.now()): GitHubProfilePayload {
+  return {
+    username: GITHUB_USERNAME,
+    profileUrl: GITHUB_PROFILE_URL,
+    status: 'unavailable',
+    publicRepos: null,
+    followers: null,
+    totalStars: null,
+    totalContributions: null,
+    contributions: [],
+    latestRepo: null,
+    fetchedAt: new Date(now).toISOString(),
+    cached: false,
   }
 }

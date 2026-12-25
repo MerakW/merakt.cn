@@ -3,26 +3,11 @@
 import CountUp from '@/components/CountUp'
 import Localized from '@/components/Localized'
 import type { PaddockStatusPayload } from '@/lib/paddock-status'
-import { useEffect, useState } from 'react'
+import { telemetryIntervalMs } from '@/lib/telemetry-intervals'
+import { usePublicSnapshot } from './usePublicSnapshot'
 
 export default function PaddockStatusCard({ initialData }: { initialData: PaddockStatusPayload }) {
-  const [data, setData] = useState<PaddockStatusPayload>(initialData)
-
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      try {
-        const res = await fetch('/api/paddock-status', { cache: 'no-store' })
-        if (!res.ok) return
-        const next = (await res.json()) as PaddockStatusPayload
-        if (next && Array.isArray(next.monitors)) {
-          setData(next)
-        }
-      } catch {
-        // Retain last valid status snapshot
-      }
-    }, 2 * 60 * 1000)
-    return () => clearInterval(timer)
-  }, [])
+  const data = usePublicSnapshot(initialData, '/api/paddock-status', telemetryIntervalMs.status)
 
   const overallLabel =
     data.overall === 'operational'
@@ -75,7 +60,7 @@ export default function PaddockStatusCard({ initialData }: { initialData: Paddoc
                   <span className="bento-monitor-dot" data-state={monitor.status} aria-hidden="true" />
                   <span data-i18n="off">{monitor.name}</span>
                 </div>
-                <div className="bento-monitor-beats" aria-hidden="true">
+                <div className="bento-monitor-beats" data-i18n="off" aria-hidden="true">
                   {monitor.recentBeats.map((beat, idx) => (
                     <i key={idx} data-beat={beat} />
                   ))}

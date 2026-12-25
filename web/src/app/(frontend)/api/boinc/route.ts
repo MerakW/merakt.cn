@@ -1,4 +1,4 @@
-import { fetchBoincStats } from '@/lib/boinc'
+import { publicTelemetry } from '@/lib/public-telemetry'
 import { clientIP, createRateLimiter } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -34,10 +34,10 @@ export async function GET(request: Request) {
     }
   }
 
-  const payload = await fetchBoincStats({ refresh })
+  const payload = refresh ? await publicTelemetry.boinc.refresh() : publicTelemetry.boinc.read()
   return Response.json(payload, {
     headers: {
-      'Cache-Control': refresh
+      'Cache-Control': refresh || payload.status === 'unavailable'
         ? 'no-store'
         : 'public, max-age=120, stale-while-revalidate=300',
     },

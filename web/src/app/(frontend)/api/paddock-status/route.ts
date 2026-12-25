@@ -1,4 +1,4 @@
-import { fetchPaddockStatus } from '@/lib/paddock-status'
+import { publicTelemetry } from '@/lib/public-telemetry'
 import { clientIP, createRateLimiter } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -15,10 +15,10 @@ export async function GET(request: Request) {
     )
   }
 
-  const payload = await fetchPaddockStatus()
+  const payload = publicTelemetry.status.read()
   return Response.json(payload, {
     headers: {
-      'Cache-Control': 'public, max-age=60, stale-while-revalidate=180',
+      'Cache-Control': payload.overall === 'unavailable' ? 'no-store' : 'public, max-age=60, stale-while-revalidate=180',
     },
   })
 }

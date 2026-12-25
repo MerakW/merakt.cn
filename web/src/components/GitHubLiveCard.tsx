@@ -3,7 +3,8 @@
 import CountUp from '@/components/CountUp'
 import Localized from '@/components/Localized'
 import type { GitHubProfilePayload } from '@/lib/github-profile'
-import { useEffect, useState } from 'react'
+import { telemetryIntervalMs } from '@/lib/telemetry-intervals'
+import { usePublicSnapshot } from './usePublicSnapshot'
 
 function formatShortDate(iso: string | null): string {
   if (!iso) return ''
@@ -11,23 +12,7 @@ function formatShortDate(iso: string | null): string {
 }
 
 export default function GitHubLiveCard({ initialData }: { initialData: GitHubProfilePayload }) {
-  const [data, setData] = useState<GitHubProfilePayload>(initialData)
-
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      try {
-        const res = await fetch('/api/github', { cache: 'no-store' })
-        if (!res.ok) return
-        const next = (await res.json()) as GitHubProfilePayload
-        if (next && typeof next.username === 'string') {
-          setData(next)
-        }
-      } catch {
-        // Keep last known snapshot
-      }
-    }, 10 * 60 * 1000)
-    return () => clearInterval(timer)
-  }, [])
+  const data = usePublicSnapshot(initialData, '/api/github', telemetryIntervalMs.github)
 
   return (
     <Localized>
@@ -68,7 +53,7 @@ export default function GitHubLiveCard({ initialData }: { initialData: GitHubPro
 
         {data.contributions.length > 0 && (
           <div className="bento-github-heatmap" aria-label="@i18n:profile.github.contributions@">
-            <div className="bento-heatmap-grid">
+            <div className="bento-heatmap-grid" data-i18n="off">
               {data.contributions.map(day => (
                 <i
                   key={day.date}

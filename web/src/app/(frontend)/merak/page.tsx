@@ -1,52 +1,37 @@
 import BentoHeroCard from '@/components/BentoHeroCard'
 import BoincLiveCard from '@/components/BoincLiveCard'
-import CelestialProgressBars from '@/components/CelestialProgressBars'
 import Comms from '@/components/Comms'
 import CountUp from '@/components/CountUp'
+import Horizon from '@/components/flight-bento/Horizon'
 import GitHubLiveCard from '@/components/GitHubLiveCard'
 import HangzhouBaseCard from '@/components/HangzhouBaseCard'
+import { Lh44Logo } from '@/components/Lh44Logo'
+import LiquidGlassDock from '@/components/LiquidGlassDock'
 import Localized from '@/components/Localized'
 import PaddockStatusCard from '@/components/PaddockStatusCard'
 import PlaneIcon from '@/components/PlaneIcon'
 import WhereAmICard from '@/components/WhereAmICard'
 import { imageURL } from '@/lib/assets'
-import { fetchAviationWeather } from '@/lib/aviation-weather'
-import { fetchBoincStats } from '@/lib/boinc'
 import { getPublicEvents, type PublicEventItem } from '@/lib/events'
 import { airportMap } from '@/lib/flights/airports'
 import { getFlightPageData } from '@/lib/flights/page-data'
 import { isFlightPublic, publicFlight } from '@/lib/flights/public'
 import { flightSouvenirs } from '@/lib/flights/souvenirs'
 import { getGallery } from '@/lib/gallery-server'
-import { fetchGitHubProfile } from '@/lib/github-profile'
 import { translatedNote, translatedPost } from '@/lib/i18n/content'
 import { getLocale, translatedMetadata } from '@/lib/i18n/server'
-import { fetchPaddockStatus } from '@/lib/paddock-status'
 import { getPitLane } from '@/lib/pit-lane-server'
 import { profile } from '@/lib/profile'
 import { getManualLocation, type CurrentLocationInfo } from '@/lib/profile-location'
+import { publicTelemetry } from '@/lib/public-telemetry'
 import { readThroughCache } from '@/lib/server-cache'
 import { isBeta } from '@/lib/site-env'
+import type { SiteSetting } from '@/payload-types'
 import config from '@payload-config'
-import { geoOrthographic, geoPath } from 'd3-geo'
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import { getPayload } from 'payload'
-import { feature } from 'topojson-client'
-import type { Topology } from 'topojson-specification'
-import landTopology from 'world-atlas/land-110m.json'
-
-const earthLand = feature(landTopology as unknown as Topology, landTopology.objects.land as never)
-const earthProjection = geoOrthographic()
-  .rotate([-115, -24])
-  .translate([42, 34])
-  .scale(22)
-const earthLandPath = geoPath(earthProjection)(earthLand) || ''
-const earthMiniProjection = geoOrthographic()
-  .rotate([-115, -24])
-  .translate([12, 12])
-  .scale(10.5)
-const earthMiniLandPath = geoPath(earthMiniProjection)(earthLand) || ''
+import { Suspense } from 'react'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,19 +64,11 @@ function formatEventWindow(event: PublicEventItem, locale: 'zh-CN' | 'en'): stri
 }
 
 export default async function ProfilePage() {
-  const payload = await getPayload({ config })
-  const requestHeaders = await headers()
-  const { user } = await payload.auth({ headers: requestHeaders }).catch(() => ({ user: null }))
-  const canEditLocation = Boolean(user)
+  const [payload, requestHeaders, locale] = await Promise.all([getPayload({ config }), headers(), getLocale()])
   const envKey = isBeta ? 'beta' : 'prod'
-
   const [
-    locale,
+    { user },
     events,
-    boincStats,
-    weather,
-    paddockStatus,
-    githubProfile,
     flightData,
     notes,
     pitLane,
@@ -99,12 +76,8 @@ export default async function ProfilePage() {
     manualLocation,
     siteSettings,
   ] = await Promise.all([
-    getLocale(),
+    payload.auth({ headers: requestHeaders }).catch(() => ({ user: null })),
     getPublicEvents(),
-    fetchBoincStats(),
-    fetchAviationWeather({ station: 'ZSHC' }),
-    fetchPaddockStatus(),
-    fetchGitHubProfile(),
     getFlightPageData(),
     readThroughCache(`site:latest-note:${envKey}`, 30_000, () =>
       payload.find({ collection: 'notes', limit: 1, sort: '-date', depth: 0, overrideAccess: false }),
@@ -129,44 +102,12 @@ export default async function ProfilePage() {
   const commitShort = (process.env.NEXT_PUBLIC_COMMIT_SHA || '').slice(0, 7).toUpperCase() || 'LOCAL'
   const isPitMode = siteSettings?.trackMode === 'pit'
 
-  const galleryAlbums = await getGallery(locale)
-  const previewPhotos = galleryAlbums
-    .flatMap(album =>
-      album.photos
-        .filter(p => !p.video)
-        .slice(0, 1)
-        .map(photo => ({
-          id: `${album.id}-${photo.id}`,
-          src: photo.thumbnail,
-          alt: photo.alt || album.title,
-          title: album.title,
-          focalX: photo.focalX ?? 50,
-          focalY: photo.focalY ?? 50,
-        })),
-    )
-    .slice(0, 3)
-
-  const configuredFurryMedia = (siteSettings as unknown as Record<string, unknown> | null)?.aboutFurryPhoto as
-    | { url?: string | null; alt?: string | null; focalX?: number | null; focalY?: number | null }
-    | null
-    | undefined
-  const furryShowcasePhoto =
-    configuredFurryMedia && typeof configuredFurryMedia === 'object' && configuredFurryMedia.url
-      ? {
-          src: imageURL(configuredFurryMedia.url),
-          alt: configuredFurryMedia.alt || 'Furry',
-          focalX: configuredFurryMedia.focalX ?? 50,
-          focalY: configuredFurryMedia.focalY ?? 22,
-        }
-      : previewPhotos[0]
-        ? {
-            src: previewPhotos[0].src,
-            alt: previewPhotos[0].alt || 'Furry',
-            focalX: previewPhotos[0].focalX,
-            focalY: Math.min(previewPhotos[0].focalY, 24),
-          }
-        : null
-
+  const boincStats = publicTelemetry.boinc.read()
+  const weather = publicTelemetry.weather.read()
+  const paddockStatus = publicTelemetry.status.read()
+  const githubProfile = publicTelemetry.github.read()
+  const preview = galleryPreview(locale)
+  const configuredPhoto = siteSettings?.aboutFurryPhoto
   const hasEvents = events.upcoming.length > 0 || events.past.length > 0
   const latestNote = translatedNote(notes.docs[0], locale)
   const latestPost = paddockCounts.latestPost ? translatedPost(paddockCounts.latestPost, locale) : null
@@ -240,7 +181,7 @@ export default async function ProfilePage() {
             initialLocation={currentLocation}
             autoLocation={autoLocation}
             initialNowIso={nowIso}
-            canEdit={canEditLocation}
+            canEdit={Boolean(user)}
           />
 
           {/* Stacked Live Clock + ZSHC METAR */}
@@ -256,184 +197,48 @@ export default async function ProfilePage() {
             cityLabel={currentLocation.iata}
           />
 
-          {/* Flighty / Jumpseat Passport Card */}
+          {/* Cumulative Flight Distance Card (matching /flights Horizon dot-matrix Earth) */}
           <Link className="bento-card bento-flights" href="/flights" aria-label="@i18n:profile.flights.title@">
             {(() => {
-              const earthLaps = flightStats.totalKm / 40075
-              const moonRatio = flightStats.totalKm / 384400
-              const earthPct = Math.max(8, Math.min(100, earthLaps * 100))
-              const moonPct = Math.max(6, Math.min(100, moonRatio * 100))
-              const earthText = earthLaps >= 1 ? earthLaps.toFixed(1) : earthLaps.toFixed(2)
-              const moonText = moonRatio >= 0.1 ? moonRatio.toFixed(1) : moonRatio.toFixed(2)
-              const lapProgress = Math.max(0.1, Math.min(1, earthLaps >= 1 ? earthLaps % 1 || 1 : earthLaps))
-              const frontArcLen = 84
-              const frontProgress = Math.min(1, lapProgress * 2)
-              const dashOffset = Math.round(frontArcLen * (1 - frontProgress))
+              const km = Math.round(flightStats.totalKm)
+              const laps = (km / 40075).toFixed(2)
+              const en = locale === 'en'
+              const unit = (n: number, singular: string, plural: string, zh: string) =>
+                en ? (n === 1 ? singular : plural) : zh
               return (
                 <>
-                  <div className="bento-passport-head">
-                    <div className="bento-passport-title">
-                      <strong>{'@i18n:profile.flights.passportTitle@'}</strong>
-                      <span>{'@i18n:profile.flights.passportSub@'}</span>
-                    </div>
-                    <div className="bento-passport-globe" aria-hidden="true">
-                      <svg className="bento-earth-svg" viewBox="0 0 84 68">
-                        <defs>
-                          <clipPath id="bento-globe-clip">
-                            <circle cx="42" cy="34" r="21.5" />
-                          </clipPath>
-                          <radialGradient id="bento-ocean-grad" cx="34%" cy="28%" r="74%">
-                            <stop offset="0%" stopColor="#67d1ff" />
-                            <stop offset="50%" stopColor="#2563eb" />
-                            <stop offset="100%" stopColor="#0b1f5c" />
-                          </radialGradient>
-                          <linearGradient id="bento-land-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#86efac" />
-                            <stop offset="100%" stopColor="#16a34a" />
-                          </linearGradient>
-                          <radialGradient id="bento-globe-shade" cx="30%" cy="26%" r="72%">
-                            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
-                            <stop offset="55%" stopColor="#ffffff" stopOpacity="0" />
-                            <stop offset="88%" stopColor="#020617" stopOpacity="0.34" />
-                            <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.22" />
-                          </radialGradient>
-                        </defs>
-
-                        {/* 1. Back half of orbital ellipse + back-pass dot (physically BEHIND Earth) */}
-                        <g transform="translate(42 34) rotate(-18)">
-                          <path className="bento-orbit-back" d="M -36 0 A 36 11 0 0 1 36 0" />
-                          <circle className="bento-orbit-dot" r="2.2" fill="#ffffff" opacity="0">
-                            <animateMotion
-                              dur="7.5s"
-                              repeatCount="indefinite"
-                              keyPoints="0;0;1"
-                              keyTimes="0;0.5;1"
-                              calcMode="linear"
-                              path="M 36 0 A 36 11 0 0 0 -36 0"
-                            />
-                            <animate
-                              attributeName="opacity"
-                              dur="7.5s"
-                              repeatCount="indefinite"
-                              values="0;0;0.85;0.85;0"
-                              keyTimes="0;0.495;0.505;0.995;1"
-                            />
-                          </circle>
-                        </g>
-
-                        {/* 2. Real 3D Orthographic Earth Globe */}
-                        <circle cx="42" cy="34" r="21.5" fill="url(#bento-ocean-grad)" />
-                        <g clipPath="url(#bento-globe-clip)">
-                          <path d={earthLandPath} fill="url(#bento-land-grad)" opacity="0.94" />
-                        </g>
-                        <circle cx="42" cy="34" r="21.5" fill="url(#bento-globe-shade)" />
-
-                        {/* 3. Front half of orbital ellipse + progress arc + front-pass dot (physically IN FRONT of Earth) */}
-                        <g transform="translate(42 34) rotate(-18)">
-                          <path className="bento-orbit-track" d="M 36 0 A 36 11 0 0 1 -36 0" />
-                          <path
-                            className="bento-orbit-progress"
-                            d="M -36 0 A 36 11 0 0 0 36 0"
-                            stroke="#7dd3fc"
-                            strokeDasharray={frontArcLen}
-                            style={{ '--orbit-offset': dashOffset } as React.CSSProperties}
-                          />
-                          <circle className="bento-orbit-dot" r="2.2" fill="#ffffff">
-                            <animateMotion
-                              dur="7.5s"
-                              repeatCount="indefinite"
-                              keyPoints="0;1;1"
-                              keyTimes="0;0.5;1"
-                              calcMode="linear"
-                              path="M -36 0 A 36 11 0 0 0 36 0"
-                            />
-                            <animate
-                              attributeName="opacity"
-                              dur="7.5s"
-                              repeatCount="indefinite"
-                              values="1;1;0;0"
-                              keyTimes="0;0.495;0.505;1"
-                            />
-                          </circle>
-                        </g>
-                      </svg>
-                    </div>
+                  <Horizon />
+                  <div className="bento-distance-metric">
+                    <h2 data-i18n="off">{en ? 'Total distance' : '累计里程'}</h2>
+                    <strong data-i18n="off">
+                      <CountUp value={km} duration={1800} /> <small>km</small>
+                    </strong>
+                    <span data-i18n="off">
+                      {en ? `${laps} times around Earth` : `相当于绕地球 ${laps} 圈`}
+                    </span>
                   </div>
-
-                  <div className="bento-passport-main">
-                    <div className="bento-passport-col">
-                      <span className="bento-passport-label" data-i18n="off">FLIGHTS</span>
-                      <strong className="bento-passport-big" data-i18n="off">
-                        <CountUp value={flightStats.count} duration={1100} />
-                      </strong>
-                    </div>
-                    <div className="bento-passport-col">
-                      <span className="bento-passport-label" data-i18n="off">DISTANCE</span>
-                      <strong className="bento-passport-big" data-i18n="off">
-                        <CountUp value={Math.round(flightStats.totalKm)} duration={2300} />
-                        <small>km</small>
-                      </strong>
-                    </div>
+                  <div className="bento-distance-stats" data-i18n="off">
+                    <span>
+                      <b><CountUp value={flightStats.count} duration={1100} /></b>
+                      {unit(flightStats.count, 'flight', 'flights', '航段')}
+                    </span>
+                    <span>
+                      <b><CountUp value={flightStats.airports.length} duration={1000} /></b>
+                      {unit(flightStats.airports.length, 'airport', 'airports', '机场')}
+                    </span>
+                    <span>
+                      <b><CountUp value={flightStats.airlineCount} duration={1000} /></b>
+                      {unit(flightStats.airlineCount, 'airline', 'airlines', '航司')}
+                    </span>
                   </div>
-
-                  <CelestialProgressBars
-                    earthPct={earthPct}
-                    moonPct={moonPct}
-                    earthText={earthText}
-                    moonText={moonText}
-                    earthMiniLandPath={earthMiniLandPath}
-                  />
                 </>
               )
             })()}
-
-            <dl className="bento-passport-row">
-              <div>
-                <dt data-i18n="off">AIRPORTS</dt>
-                <dd data-i18n="off"><CountUp value={flightStats.airports.length} duration={1000} /></dd>
-              </div>
-              <div>
-                <dt data-i18n="off">AIRLINES</dt>
-                <dd data-i18n="off"><CountUp value={flightStats.airlineCount} duration={1000} /></dd>
-              </div>
-              {latestFlight && (
-                <div>
-                  <dt data-i18n="off">LATEST</dt>
-                  <dd className="bento-passport-route" data-i18n="off">
-                    {latestFlight.from}→{latestFlight.to}
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="bento-passport-cta">
-              <span>{'@i18n:profile.flights.allStats@'}</span>
-              <span aria-hidden="true">›</span>
-            </div>
           </Link>
 
-          {/* Fursuit Friday 3-Photo Visual Showcase (Apple Image Playground style) */}
-          <Link className="bento-card bento-gallery" href="/fursuitfriday" aria-labelledby="bento-gallery-heading">
-            <div className="bento-gallery-head">
-              <h2 id="bento-gallery-heading">{'@i18n:profile.gallery.title@'}</h2>
-              <span className="bento-pill-link">
-                {'@i18n:profile.gallery.viewAll@'} ({galleryAlbums.length}) →
-              </span>
-            </div>
-            <div className="bento-gallery-strip">
-              {previewPhotos.map(photo => (
-                <figure key={photo.id} className="bento-gallery-thumb">
-                  <img
-                    src={photo.src}
-                    alt={photo.alt}
-                    loading="lazy"
-                    decoding="async"
-                    style={{ objectPosition: `${photo.focalX}% ${photo.focalY}%` }}
-                  />
-                </figure>
-              ))}
-            </div>
-          </Link>
+          <Suspense fallback={<div className="bento-card bento-gallery" aria-busy="true"><div className="bento-gallery-strip" /></div>}>
+            <GalleryCard preview={preview} />
+          </Suspense>
 
           {/* Apple Keynote Personality Bento Row (distinct non-overlapping facets) */}
           <section className="bento-interests-mosaic" aria-label={profile.interestsHeading}>
@@ -459,15 +264,9 @@ export default async function ProfilePage() {
 
             {/* Col 3-5 (2 rows): Expanded Furry Photo Preview Tile (Admin-configurable via SiteSettings.aboutFurryPhoto) */}
             <Link className="bento-micro bento-micro-furry" href="/fursuitfriday" aria-label="Furry">
-              {furryShowcasePhoto && (
-                <img
-                  src={furryShowcasePhoto.src}
-                  alt={furryShowcasePhoto.alt}
-                  loading="lazy"
-                  decoding="async"
-                  style={{ objectPosition: `${furryShowcasePhoto.focalX}% ${furryShowcasePhoto.focalY}%` }}
-                />
-              )}
+              <Suspense fallback={null}>
+                <ShowcasePhoto preview={preview} configured={configuredPhoto} />
+              </Suspense>
               <span className="bento-furry-veil" aria-hidden="true" />
               <span className="bento-furry-arrow" aria-hidden="true">↗</span>
               <strong className="bento-furry-title" data-i18n="off">Furry</strong>
@@ -543,14 +342,18 @@ export default async function ProfilePage() {
               </h3>
             </div>
 
-            {/* Col 6-9 (row 2): F1 Tifosi Bold Statement Strip with Official Formula 1 SVG (inline, zero broken-CDN risk) */}
+            {/* Col 6-9 (row 2): F1 Tifosi · LH44 Statement Strip with Official Formula 1 & Lewis Hamilton 44 SVGs */}
             <div className="bento-micro bento-micro-strip bento-strip-f1">
+              <Lh44Logo className="bento-f1-watermark" />
               <svg className="bento-f1-logo" viewBox="0 0 120 30" fill="none" aria-hidden="true">
                 <path
                   d="M101.086812,30 L101.711812,30 L101.711812,27.106875 L101.722437,27.106875 L102.761812,30 L103.302437,30 L104.341812,27.106875 L104.352437,27.106875 L104.352437,30 L104.977437,30 L104.977437,26.25125 L104.063687,26.25125 L103.055562,29.18625 L103.044937,29.18625 L102.011187,26.25125 L101.086812,26.25125 L101.086812,30 Z M97.6274375,26.818125 L98.8136875,26.818125 L98.8136875,30 L99.4699375,30 L99.4699375,26.818125 L100.661812,26.818125 L100.661812,26.25125 L97.6274375,26.25125 L97.6274375,26.818125 Z M89.9999375,30 L119.999937,0 L101.943687,0 L71.9443125,30 L89.9999375,30 Z M85.6986875,13.065 L49.3818125,13.065 C38.3136875,13.065 36.3768125,13.651875 31.6361875,18.3925 C27.2024375,22.82625 20.0005625,30 20.0005625,30 L35.7324375,30 L39.4855625,26.246875 C41.9530625,23.779375 43.2255625,23.52375 48.4068125,23.52375 L75.2405625,23.52375 L85.6986875,13.065 Z M31.1518125,16.253125 C27.8774375,19.3425 20.7530625,26.263125 16.9130625,30 L-6.25e-05,30 C-6.25e-05,30 13.5524375,16.486875 21.0849375,9.0725 C28.8455625,1.685 32.7143125,0 46.9486875,0 L98.7643125,0 L87.5449375,11.21875 L48.0011875,11.21875 C37.9993125,11.21875 35.7518125,11.911875 31.1518125,16.253125 Z"
                   fill="#EE0000"
                 />
               </svg>
+              <span className="bento-lh-badge" aria-label="LH44">
+                <Lh44Logo className="bento-lh-logo" />
+              </span>
               <h3>
                 <em className="kw-ferrari">{'@i18n:profile.keynote.f1Prefix@'}</em>
                 {' · '}
@@ -822,7 +625,64 @@ export default async function ProfilePage() {
             </section>
           )}
         </div>
+        <LiquidGlassDock active="/merak" />
       </div>
     </Localized>
   )
+}
+
+async function galleryPreview(locale: 'zh-CN' | 'en') {
+  const albums = await getGallery(locale)
+  const photos = []
+  for (const album of albums) {
+    const photo = album.photos.find(item => !item.video)
+    if (!photo) continue
+    photos.push({
+      id: `${album.id}-${photo.id}`,
+      src: photo.thumbnail,
+      alt: photo.alt || album.title,
+      focalX: photo.focalX ?? 50,
+      focalY: photo.focalY ?? 50,
+    })
+    if (photos.length === 3) break
+  }
+  return { count: albums.length, photos }
+}
+
+type GalleryPreview = ReturnType<typeof galleryPreview>
+
+async function GalleryCard({ preview }: { preview: GalleryPreview }) {
+  const { count, photos } = await preview
+  return (
+    <Localized>
+      <Link className="bento-card bento-gallery" href="/fursuitfriday" aria-labelledby="bento-gallery-heading">
+        <div className="bento-gallery-head">
+          <h2 id="bento-gallery-heading">{'@i18n:profile.gallery.title@'}</h2>
+          <span className="bento-pill-link">{'@i18n:profile.gallery.viewAll@'} ({count}) →</span>
+        </div>
+        <div className="bento-gallery-strip">
+          {photos.map(photo => (
+            <figure key={photo.id} className="bento-gallery-thumb">
+              <img src={photo.src} alt={photo.alt} loading="lazy" decoding="async"
+                style={{ objectPosition: `${photo.focalX}% ${photo.focalY}%` }} />
+            </figure>
+          ))}
+        </div>
+      </Link>
+    </Localized>
+  )
+}
+
+async function ShowcasePhoto({ preview, configured }: {
+  preview: GalleryPreview
+  configured: SiteSetting['aboutFurryPhoto']
+}) {
+  const custom = configured && typeof configured === 'object' && configured.url ? configured : null
+  const photo = custom?.url
+    ? { src: imageURL(custom.url), alt: custom.alt, focalX: custom.focalX ?? 50, focalY: custom.focalY ?? 22 }
+    : (await preview).photos[0]
+  if (!photo) return null
+  const y = custom ? photo.focalY : Math.min(photo.focalY, 24)
+  return <img src={photo.src} alt={photo.alt || 'Furry'} loading="lazy" decoding="async"
+    style={{ objectPosition: `${photo.focalX}% ${y}%` }} />
 }

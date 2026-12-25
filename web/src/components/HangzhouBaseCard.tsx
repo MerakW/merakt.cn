@@ -3,6 +3,8 @@
 import Localized from '@/components/Localized'
 import type { AviationWeatherPayload } from '@/lib/aviation-weather'
 import { useEffect, useState } from 'react'
+import { telemetryIntervalMs } from '@/lib/telemetry-intervals'
+import { usePublicSnapshot } from './usePublicSnapshot'
 
 function formatHangzhouClock(now: Date): { time: string; date: string; isDay: boolean } {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -32,7 +34,7 @@ export default function HangzhouBaseCard({
   initialWeather: AviationWeatherPayload
   initialNowIso: string
 }) {
-  const [weather, setWeather] = useState<AviationWeatherPayload>(initialWeather)
+  const weather = usePublicSnapshot(initialWeather, '/api/metar?station=ZSHC', telemetryIntervalMs.weather)
   const [clock, setClock] = useState(() => formatHangzhouClock(new Date(initialNowIso)))
 
   useEffect(() => {
@@ -41,28 +43,8 @@ export default function HangzhouBaseCard({
       setClock(formatHangzhouClock(new Date()))
     }, 1000)
 
-    const loadMetar = async () => {
-      try {
-        const res = await fetch('/api/metar?station=ZSHC', { cache: 'no-store' })
-        if (!res.ok) return
-        const next = (await res.json()) as AviationWeatherPayload
-        if (next && typeof next.station === 'string' && next.metarSummary) {
-          setWeather(next)
-        }
-      } catch {
-        // Keep last valid METAR
-      }
-    }
-
-    const retryTimer = !initialWeather.metarSummary ? setTimeout(() => void loadMetar(), 1500) : null
-    const weatherTimer = setInterval(() => void loadMetar(), 5 * 60 * 1000)
-
-    return () => {
-      clearInterval(tick)
-      clearInterval(weatherTimer)
-      if (retryTimer) clearTimeout(retryTimer)
-    }
-  }, [initialWeather.metarSummary])
+    return () => clearInterval(tick)
+  }, [])
 
   const summary = weather.metarSummary
   const category = summary?.flightCategory ?? 'UNKNOWN'

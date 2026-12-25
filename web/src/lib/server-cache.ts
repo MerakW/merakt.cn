@@ -75,7 +75,9 @@ export function createMemoryCache(options: MemoryCacheOptions = {}) {
   return { read, invalidate, size }
 }
 
-const siteCache = createMemoryCache({
+// Route bundles and Payload write hooks must use the same public cache and invalidations.
+const host = globalThis as typeof globalThis & { merakSiteCache?: ReturnType<typeof createMemoryCache> }
+const siteCache = host.merakSiteCache ??= createMemoryCache({
   maxEntries: 64,
   bypass: process.env.NODE_ENV === 'test' || process.env.MERAK_DISABLE_CACHE === '1',
 })

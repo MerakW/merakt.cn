@@ -1,3 +1,4 @@
+import LiquidGlassDock from '@/components/LiquidGlassDock'
 import { translatedMetadata } from '@/lib/i18n/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
@@ -9,8 +10,12 @@ export async function generateMetadata() { return translatedMetadata({ title: "@
 
 export default async function PitLanePage() {
   const payload = await getPayload({ config })
-  const [boxes, metar] = await Promise.all([getPitLane(payload), getMetar()])
+  const boxes = await getPitLane(payload)
+  const metar = getMetar()
   // Optional public inbox for applicants who prefer email; the channel is hidden when unset.
   const email = /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(process.env.PIT_LANE_EMAIL || '') ? process.env.PIT_LANE_EMAIL : undefined
-  return <PitLane boxes={boxes} metar={metar} now={Date.now()} email={email}/>
+  return <>
+    <LiquidGlassDock active="/pit-lane" />
+    <PitLane boxes={boxes} metar={metar} now={Date.now()} email={email}/>
+  </>
 }

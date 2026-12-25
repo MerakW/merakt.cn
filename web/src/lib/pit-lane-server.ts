@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import type { Payload } from 'payload'
-import { fetchAviationWeather } from './aviation-weather'
+import { publicTelemetry } from './public-telemetry'
 import { publicPhoto } from './gallery'
 import { LOGO_BADGE_PREFIX, buildPitLane, type FriendInput, type PitBox } from './pit-lane'
 import { readThroughCache } from './server-cache'
@@ -28,11 +28,7 @@ export async function getPitLane(payload: Payload): Promise<PitBox[]> {
 }
 
 const FALLBACK_METAR = 'METAR ZSHC ——Z VRB02MPS CAVOK ——/—— Q———— NOSIG'
-/** Live ZSHC METAR shared with the aviation-weather cache; decorative, so failure is silent. */
-export async function getMetar(): Promise<string> {
-  try {
-    const weather = await fetchAviationWeather({ station: 'ZSHC', timeoutMs: 2500 })
-    const text = weather.metarRaw?.trim().split('\n')[0] || ''
-    return /^(METAR |SPECI )?ZSHC \d{6}Z [ -~]{8,160}$/.test(text) ? (text.startsWith('ZSHC') ? `METAR ${text}` : text) : FALLBACK_METAR
-  } catch { return FALLBACK_METAR }
+export function getMetar(): string {
+  const text = publicTelemetry.weather.read().metarRaw?.trim().split('\n')[0] || ''
+  return /^(METAR |SPECI )?ZSHC \d{6}Z [ -~]{8,160}$/.test(text) ? (text.startsWith('ZSHC') ? `METAR ${text}` : text) : FALLBACK_METAR
 }

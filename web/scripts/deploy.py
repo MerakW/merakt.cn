@@ -110,7 +110,7 @@ def smoke(archive, root, environment='production'):
         run('docker', 'run', '-d', '--name', name, '--platform', 'linux/amd64', '--user', f'{os.getuid()}:{os.getgid()}',
             '-p', '127.0.0.1::3000', '--mount', f'type=bind,source={app},target=/app', '--mount', f'type=bind,source={data},target=/data',
             '-w', '/app', '-e', 'MERAK_DATA_DIR=/data', '-e', 'PAYLOAD_SECRET=isolated-release-smoke-only',
-            '-e', 'SITE_ENV=' + environment, '-e', 'FLIGHT_SYNC_ENABLED=0', '-e', 'PIT_LANE_MONITOR=0',
+            '-e', 'SITE_ENV=' + environment, '-e', 'FLIGHT_SYNC_ENABLED=0', '-e', 'PIT_LANE_MONITOR=0', '-e', 'PUBLIC_TELEMETRY_ENABLED=0',
             '-e', 'SERVER_URL=http://127.0.0.1:3000', '-e', 'HOSTNAME=0.0.0.0', '-e', 'PORT=3000',
             'node:22-bookworm-slim', 'node', 'start-production.mjs')
         port = capture('docker', 'port', name, '3000/tcp').rsplit(':', 1)[1]

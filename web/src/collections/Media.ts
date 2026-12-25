@@ -1,6 +1,7 @@
 import { translationField } from '@/lib/translation/field'
 import { captureUploadExif, fillUploadExposure } from '@/lib/photo-exif'
 import { legacyImageURL } from '@/lib/assets'
+import { invalidateSiteCache } from '@/lib/server-cache'
 import { resolve } from 'node:path'
 import type { CollectionConfig } from 'payload'
 import { adminOnly, editingAccess } from '@/lib/access'
@@ -11,7 +12,12 @@ export const Media: CollectionConfig = {
   admin: { group: "ui.content", useAsTitle: 'alt' },
   endpoints: [{ path: '/saved-values', method: 'get', handler: savedValueOptions('media', mediaSavedFields) }],
   access: { ...editingAccess, read: ({ req }) => req.user ? true : { visibility: { equals: 'public' } } },
-  hooks: { beforeOperation: [captureUploadExif], beforeValidate: [fillUploadExposure] },
+  hooks: {
+    beforeOperation: [captureUploadExif],
+    beforeValidate: [fillUploadExposure],
+    afterChange: [() => { invalidateSiteCache('site:') }],
+    afterDelete: [() => { invalidateSiteCache('site:') }],
+  },
   upload: {
     staticDir: resolve(/* turbopackIgnore: true */ process.env.MEDIA_DIR || './.data/media'),
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'video/mp4', 'video/webm'],

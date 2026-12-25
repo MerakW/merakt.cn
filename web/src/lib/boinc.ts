@@ -1,3 +1,5 @@
+import { telemetryIntervalMs } from './telemetry-intervals'
+
 export const DEFAULT_BOINC_NODE = {
   username: 'merak',
   cpid: '4e3b86754d3a32ce386a6069114201c7',
@@ -8,7 +10,6 @@ export const DEFAULT_BOINC_NODE = {
   statsUrl: 'https://stats.free-dc.org/userbycpid/4e3b86754d3a32ce386a6069114201c7',
 } as const
 
-const CACHE_TTL_MS = 10 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 5000
 
 export interface BoincXmlStats {
@@ -166,7 +167,7 @@ export interface FetchBoincOptions {
 
 export async function fetchBoincStats(options: FetchBoincOptions = {}): Promise<BoincStatsPayload> {
   const now = Date.now()
-  if (!options.refresh && cachedEntry && now - cachedEntry.fetchedAtMs < CACHE_TTL_MS) {
+  if (!options.refresh && cachedEntry && now - cachedEntry.fetchedAtMs < telemetryIntervalMs.boinc) {
     return { ...cachedEntry.payload, cached: true }
   }
 
@@ -192,29 +193,7 @@ export async function fetchBoincStats(options: FetchBoincOptions = {}): Promise<
     if (cachedEntry) {
       return { ...cachedEntry.payload, cached: true }
     }
-    return {
-      username: DEFAULT_BOINC_NODE.username,
-      cpid: DEFAULT_BOINC_NODE.cpid,
-      project: DEFAULT_BOINC_NODE.project,
-      userId: DEFAULT_BOINC_NODE.userId,
-      profileUrl: DEFAULT_BOINC_NODE.profileUrl,
-      statsUrl: DEFAULT_BOINC_NODE.statsUrl,
-      status: 'unavailable',
-      totalCredit: null,
-      rac: null,
-      todayCredit: null,
-      yesterdayCredit: null,
-      last7Credit: null,
-      last28Credit: null,
-      projectRank: null,
-      globalRank: null,
-      lastCreditAt: null,
-      joinedAt: null,
-      fetchedAt: new Date(now).toISOString(),
-      cached: false,
-      sources: [],
-      error: 'BOINC upstream temporarily unavailable',
-    }
+    return unavailableBoincStats(now)
   }
 
   const totalCredit = xmlStats?.totalCredit ?? freeDcStats?.totalCredit ?? null
@@ -245,4 +224,30 @@ export async function fetchBoincStats(options: FetchBoincOptions = {}): Promise<
 
   cachedEntry = { fetchedAtMs: now, payload }
   return payload
+}
+
+export function unavailableBoincStats(now = Date.now()): BoincStatsPayload {
+  return {
+    username: DEFAULT_BOINC_NODE.username,
+    cpid: DEFAULT_BOINC_NODE.cpid,
+    project: DEFAULT_BOINC_NODE.project,
+    userId: DEFAULT_BOINC_NODE.userId,
+    profileUrl: DEFAULT_BOINC_NODE.profileUrl,
+    statsUrl: DEFAULT_BOINC_NODE.statsUrl,
+    status: 'unavailable',
+    totalCredit: null,
+    rac: null,
+    todayCredit: null,
+    yesterdayCredit: null,
+    last7Credit: null,
+    last28Credit: null,
+    projectRank: null,
+    globalRank: null,
+    lastCreditAt: null,
+    joinedAt: null,
+    fetchedAt: new Date(now).toISOString(),
+    cached: false,
+    sources: [],
+    error: 'BOINC upstream temporarily unavailable',
+  }
 }

@@ -3,7 +3,8 @@
 import CountUp from '@/components/CountUp'
 import Localized from '@/components/Localized'
 import type { BoincStatsPayload } from '@/lib/boinc'
-import { useEffect, useState } from 'react'
+import { telemetryIntervalMs } from '@/lib/telemetry-intervals'
+import { usePublicSnapshot } from './usePublicSnapshot'
 
 function shortCpid(cpid: string): string {
   if (cpid.length <= 14) return cpid
@@ -27,31 +28,7 @@ function formatSyncTime(iso: string | null): string {
 }
 
 export default function BoincLiveCard({ initialData }: { initialData: BoincStatsPayload }) {
-  const [data, setData] = useState<BoincStatsPayload>(initialData)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      void fetchLatest()
-    }, 5 * 60 * 1000)
-    return () => {
-      clearInterval(interval)
-    }
-  }, [])
-
-  async function fetchLatest() {
-    try {
-      const res = await fetch('/api/boinc', {
-        cache: 'no-store',
-      })
-      if (!res.ok) return
-      const next = (await res.json()) as BoincStatsPayload
-      if (next && typeof next.cpid === 'string') {
-        setData(next)
-      }
-    } catch {
-      // Keep last known good telemetry on transient network error
-    }
-  }
+  const data = usePublicSnapshot(initialData, '/api/boinc', telemetryIntervalMs.boinc)
 
   const statusLabel =
     data.status === 'active'

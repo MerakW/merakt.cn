@@ -1,4 +1,5 @@
 import { DEFAULT_WEATHER_STATION, fetchAviationWeather, normalizeIcao } from '@/lib/aviation-weather'
+import { publicTelemetry } from '@/lib/public-telemetry'
 import { clientIP, createRateLimiter } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -59,16 +60,14 @@ export async function GET(request: Request) {
     }
   }
 
-  const payload = await fetchAviationWeather({
-    station: rawStation,
-    includeTaf,
-    includeAtis,
-    refresh,
-  })
+  const basicWeather = normalizedStation === DEFAULT_WEATHER_STATION && !includeTaf && !includeAtis
+  const payload = basicWeather
+    ? (refresh ? await publicTelemetry.weather.refresh() : publicTelemetry.weather.read())
+    : await fetchAviationWeather({ station: rawStation, includeTaf, includeAtis, refresh })
 
   return Response.json(payload, {
     headers: {
-      'Cache-Control': refresh
+      'Cache-Control': refresh || payload.source !== 'aviationweather.gov'
         ? 'no-store'
         : 'public, max-age=60, stale-while-revalidate=240',
     },

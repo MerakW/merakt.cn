@@ -1,7 +1,8 @@
+import { telemetryIntervalMs } from './telemetry-intervals'
+
 export const STATUS_PAGE_SLUG = 'main'
 export const STATUS_PAGE_URL = 'https://status.merakt.cn/status/main'
 
-const CACHE_TTL_MS = 2 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 5000
 
 export interface ServiceMonitorStatus {
@@ -112,7 +113,7 @@ export async function fetchPaddockStatus(options: {
   fetcher?: (url: string, timeoutMs: number) => Promise<unknown>
 } = {}): Promise<PaddockStatusPayload> {
   const now = Date.now()
-  if (!options.refresh && cachedStatus && now - cachedStatus.fetchedAtMs < CACHE_TTL_MS) {
+  if (!options.refresh && cachedStatus && now - cachedStatus.fetchedAtMs < telemetryIntervalMs.status) {
     return { ...cachedStatus.payload, cached: true }
   }
 
@@ -150,16 +151,20 @@ export async function fetchPaddockStatus(options: {
     if (cachedStatus) {
       return { ...cachedStatus.payload, cached: true }
     }
-    return {
-      statusUrl: STATUS_PAGE_URL,
-      overall: 'unavailable',
-      onlineCount: 0,
-      totalCount: 0,
-      avgPingMs: null,
-      monitors: [],
-      fetchedAt: new Date(now).toISOString(),
-      cached: false,
-      error: 'Status telemetry temporarily unavailable',
-    }
+    return unavailablePaddockStatus(now)
+  }
+}
+
+export function unavailablePaddockStatus(now = Date.now()): PaddockStatusPayload {
+  return {
+    statusUrl: STATUS_PAGE_URL,
+    overall: 'unavailable',
+    onlineCount: 0,
+    totalCount: 0,
+    avgPingMs: null,
+    monitors: [],
+    fetchedAt: new Date(now).toISOString(),
+    cached: false,
+    error: 'Status telemetry temporarily unavailable',
   }
 }
